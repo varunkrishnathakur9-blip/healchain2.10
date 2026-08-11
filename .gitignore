@@ -66,6 +66,7 @@ ehthumbs.db
 # FL Client
 fl_client/models/
 fl_client/local_data/
+fl_client/reveal_exports/
 fl_client/*.pt
 fl_client/*.pth
 fl_client/miner_state.json
@@ -96,6 +97,9 @@ contracts/coverage/
 
 # Experimentation Results
 
+artifacts/validation/
+experimentation_and_result_Analysis/monitoring_metrics/
+experimentation_and_result_Analysis/results/
 experimentation_and_result_Analysis/visualizations/
 experimentation_and_result_Analysis/reports/
 experimentation_results/
@@ -117,6 +121,8 @@ coverage/
 *.tar.gz
 *.7z
 *.rar
+*.h5
+*.keras
 
 # ============================================
 # LOGS & TEMP
