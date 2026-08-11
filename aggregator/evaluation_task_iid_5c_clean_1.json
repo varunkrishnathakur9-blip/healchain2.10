@@ -1,0 +1,87 @@
+{
+  "model_path": "C:\\repos\\healchain\\aggregator\\artifacts\\reconstructed\\task_iid_5c_clean_1_round3_global.h5",
+  "dataset_path": "C:\\Users\\Lenovo\\Documents\\Sem7_Proj_IEEE_papers\\ESB_FL\\Healchain_Dataset\\chest_xray\\val",
+  "samples_used": 16,
+  "input_mode": "image",
+  "input_shape": [
+    null,
+    224,
+    224,
+    3
+  ],
+  "threshold": 0.4,
+  "accuracy": 0.375,
+  "labels": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "predictions": [
+    0,
+    1,
+    0,
+    1,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "positive_scores": [
+    0.38312849402427673,
+    0.4016111493110657,
+    0.376945436000824,
+    0.40592485666275024,
+    0.3923960030078888,
+    0.38376328349113464,
+    0.4114462435245514,
+    0.4117308557033539,
+    0.4069209396839142,
+    0.4105769693851471,
+    0.39089182019233704,
+    0.3990620970726013,
+    0.3922898471355438,
+    0.39696502685546875,
+    0.3930492401123047,
+    0.3987181484699249
+  ],
+  "tp": 2,
+  "tn": 4,
+  "fp": 4,
+  "fn": 6,
+  "precision": 0.3333333333333333,
+  "recall": 0.25,
+  "sensitivity": 0.25,
+  "specificity": 0.5,
+  "f1_score": 0.28571428571428575,
+  "confusion_matrix": [
+    [
+      4,
+      4
+    ],
+    [
+      6,
+      2
+    ]
+  ]
+}
