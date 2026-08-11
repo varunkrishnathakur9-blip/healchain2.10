@@ -98,7 +98,7 @@ contracts/coverage/
 # Experimentation Results
 
 artifacts/validation/
-experimentation_and_result_Analysis/monitoring_metrics/
+
 experimentation_and_result_Analysis/results/
 experimentation_and_result_Analysis/visualizations/
 experimentation_and_result_Analysis/reports/
