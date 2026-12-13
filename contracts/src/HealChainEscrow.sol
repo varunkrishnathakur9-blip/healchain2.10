@@ -39,6 +39,7 @@ contract HealChainEscrow is ReentrancyGuard, Ownable {
     );
 
     event TaskLocked(string indexed taskID);
+    event TaskMarkedPublished(string indexed taskID);
     event TaskFailed(string indexed taskID);
     event RewardDistributorUpdated(address indexed rewardDistributor);
     event RewardReleased(string indexed taskID, address indexed recipient, uint256 amount);
@@ -87,6 +88,7 @@ contract HealChainEscrow is ReentrancyGuard, Ownable {
         require(msg.sender == task.publisher, "Only publisher");
         require(block.timestamp > task.deadline, "Too early");
         require(task.status != TaskStatus.COMPLETED, "Already completed");
+        require(task.status != TaskStatus.PUBLISHED, "Task already published");
 
         uint256 amount = escrowBalance[taskID];
         escrowBalance[taskID] = 0;
@@ -96,6 +98,15 @@ contract HealChainEscrow is ReentrancyGuard, Ownable {
         require(ok, "Refund failed");
 
         emit TaskFailed(taskID);
+    }
+
+    function markTaskPublished(string calldata taskID) external onlyRewardDistributor {
+        Task storage task = tasks[taskID];
+        require(task.publisher != address(0), "Task missing");
+        require(task.status == TaskStatus.LOCKED, "Task not locked");
+
+        task.status = TaskStatus.PUBLISHED;
+        emit TaskMarkedPublished(taskID);
     }
 
     // Read helpers for strict M7 checks

@@ -8,6 +8,7 @@ interface IEscrow {
     function taskPublisher(string calldata taskID) external view returns (address);
     function taskAccuracyCommit(string calldata taskID) external view returns (bytes32);
     function releaseReward(string calldata taskID, address recipient, uint256 amount) external;
+    function markTaskPublished(string calldata taskID) external;
 }
 
 interface IBlockPublisher {
@@ -81,6 +82,8 @@ contract RewardDistribution is ReentrancyGuard {
         bytes32 nonce,
         bytes32 commitHash // kept for frontend compatibility; checked against stored commit when provided
     ) external {
+        require(!accuracyRevealed[taskID], "Accuracy already revealed");
+
         (
             bytes32 modelHash,
             ,
@@ -112,6 +115,12 @@ contract RewardDistribution is ReentrancyGuard {
         minersRevealDeadline[taskID] = block.timestamp + SCORE_REVEAL_WINDOW;
 
         emit AccuracyRevealed(taskID, accuracy);
+    }
+
+    function markTaskPublished(string calldata taskID) external returns (bool) {
+        require(msg.sender == address(blockPublisher), "Only block publisher");
+        escrow.markTaskPublished(taskID);
+        return true;
     }
 
     // =============================================================

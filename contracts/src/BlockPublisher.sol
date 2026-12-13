@@ -3,6 +3,10 @@ pragma solidity ^0.8.19;
 
 import "@openzeppelin/contracts/access/Ownable.sol";
 
+interface IPublicationNotifier {
+    function markTaskPublished(string calldata taskID) external returns (bool);
+}
+
 contract BlockPublisher is Ownable {
 
     // 🔹 Correct OZ v5 Ownable constructor
@@ -55,7 +59,7 @@ contract BlockPublisher is Ownable {
         address aggregator,
         address[] calldata participants,
         bytes32[] calldata scoreCommits
-    ) external {
+    ) external onlyOwner {
         _publishBlock(taskID, modelHash, accuracy, aggregator, participants, scoreCommits);
     }
 
@@ -66,7 +70,7 @@ contract BlockPublisher is Ownable {
         uint256 accuracy,
         address[] calldata participants,
         bytes32[] calldata scoreCommits
-    ) external {
+    ) external onlyOwner {
         _publishBlock(taskID, modelHash, accuracy, msg.sender, participants, scoreCommits);
     }
 
@@ -87,6 +91,7 @@ contract BlockPublisher is Ownable {
             scoreCommits.length == participants.length,
             "Participants/scoreCommits length mismatch"
         );
+        require(rewardDistributor != address(0), "Reward distributor not configured");
 
         publishedBlocks[taskID] = BlockRecord({
             taskID: taskID,
@@ -99,6 +104,11 @@ contract BlockPublisher is Ownable {
             revealDeadline: block.timestamp + PUBLISHER_REVEAL_WINDOW,
             distributed: false
         });
+
+        require(
+            IPublicationNotifier(rewardDistributor).markTaskPublished(taskID),
+            "Escrow publication not recorded"
+        );
 
         emit BlockPublished(
             taskID,
