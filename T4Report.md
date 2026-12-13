@@ -197,5 +197,133 @@ npx.cmd hardhat run --config t4_hardhat.config.ts t4_local_contract_audit.ts --n
 - `aggregator/t4_aggregation_harness.py` — dense oracle point comparison and adversarial collector/decryptor tests.
 - `contracts/t4_hardhat.config.ts` — isolated local Hardhat 3 config with the existing ethers plugin registered.
 - `contracts/t4_local_contract_audit.ts` — local-only actual contract deployment and adversarial call harness.
+- `fl_client/t4a_dense_consistency_fixture.py` — deterministic synthetic P-256 key and actual miner ciphertext fixture producer.
+- `backend/t4a_backend_derivation_harness.ts` — invokes the actual backend key derivation with an isolated synthetic Prisma metadata result.
+- `aggregator/t4a_dense_consistency_harness.py` — backend/aggregator scalar comparison, dense/sparse point equations and BSGS oracle checks.
 
 Temporary JSON fixtures were written under the OS temp directory. No existing production code, production configuration, dependency versions, existing tests, contract sources, or FL-client implementation files were modified; the new files listed above are isolated audit harnesses/configuration. No public deployment, commit or push was performed.
+
+## T4A_DenseConsistencyReport — FAIL
+
+### Scope and source functions
+
+This follow-up replaces the earlier arbitrary `skFE=13` dense fixture with one shared, internally consistent synthetic task fixture. It invokes:
+
+- Miner key/encryption code: `fl_client/src/crypto/keys.py::derive_public_key` and `fl_client/src/crypto/nddfe.py::encrypt_update`.
+- Backend derivation: `backend/src/crypto/keyDerivation.ts::deriveFunctionalEncryptionKey`.
+- Aggregator derivation: `aggregator/src/state/key_manager.py::KeyManager.derive_skfe_from_task`.
+- Actual decrypt/recovery paths: `aggregator/src/crypto/ndd_fe.py::ndd_fe_decrypt`, `ndd_fe_decrypt_sparse`; `aggregator/src/crypto/bsgs.py::recover_vector`; `aggregator/src/aggregation/aggregator.py::secure_aggregate` for the sparse normalized result.
+
+The backend function reads Prisma metadata. To execute the actual exported function without a live database, the isolated backend harness replaced only `prisma.task.findUnique` with a synthetic task object; it did not replace or copy the derivation function. Thus derivation logic was executed, while database persistence/query behavior was not verified.
+
+### Synthetic key and metadata fixture
+
+The fixture producer used P-256 private scalars `skTP=11`, `skA=7`, and miner encryption/signing scalars `[3,4,5]`. It executed actual `encrypt_update()` for each vector. Public points were checked against their private scalars in the aggregator process. Separate deterministic synthetic secp256k1 wallet keypairs supplied publisher/miner addresses to the mocked backend task record; only the publisher address enters FE derivation. No production credentials or database values were read.
+
+Shared derivation metadata:
+
+- Task ID: `T4A-DENSE-SYNTHETIC`
+- Publisher address: `0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf`
+- `nonceTP`: `0x` followed by `a5` repeated 32 times
+- Miner public keys: actual P-256 public points derived from scalars 3, 4 and 5; canonical unprefixed lowercase hex `x,y` strings
+- Aggregation weights: `[2,3,1]`
+- Vectors: `[[1,-2,0,4,0],[3,0,-1,-4,0],[-2,5,0,1,0]]`
+- Independent plaintext weighted integer oracle: `[9,1,-3,-3,0]`
+
+Backend and aggregator both derived this exact test scalar:
+
+`skFE = 24768397189220969586612497960372016103298495027952897932892236070980441889417`
+
+**Executed:** `skFE_equal=true`; `pkTP=11G`, `pkA=7G`, and all three metadata miner public keys matched their synthetic private scalars. This establishes consistent derivation inputs and key pairs for this fixture. It does not establish the dense mask cancellation relation.
+
+### Miner mask and dense cancellation equation
+
+For each miner, the actual encryptor produced the returned base mask. Independently, the harness recomputed:
+
+`shared_i = sk_i * pkTP`
+
+`r_i = SHA256(x(shared_i)||y(shared_i)||ctr_be64||UTF8(taskID)) mod N`
+
+`baseMask_i = r_i G`
+
+All three independently computed `r_i G` points exactly matched the base masks returned by actual `encrypt_update()`.
+
+From the actual source, dense ciphertext is:
+
+`U_i[j] = r_i G + delta_i[j] pkA`, where `pkA = skA G`.
+
+The dense aggregator applies integer weights to each `U_i[j]`, subtracts `skFE*pkTP` once per coordinate, then multiplies by `skA^-1 mod N`. Therefore its returned point is:
+
+`[q[j] + (Σ_i y_i r_i - skFE·skTP)·skA^-1]G`,
+
+where `q[j]=Σ_i y_i·delta_i[j]` and `pkTP=skTP·G`. Exact plaintext recovery requires:
+
+`Σ_i y_i r_i ≡ skTP·skFE (mod N)`.
+
+Executed fixture values:
+
+- `Σ y_i r_i mod N` = `88414525914087080734345742237235013570125354216287286745345607130375536769052`
+- `skTP·skFE mod N` = `40868190660718167927342583665277030076289534859210356576970078658647836694849`
+- Residual `(Σ y_i r_i - skTP·skFE) mod N` = `47546335253368912807003158571957983493835819357076930168375528471727700074203`
+- Mask cancellation: **false**
+
+### Dense plaintext-point comparison
+
+The actual `ndd_fe_decrypt()` output matched the independently reconstructed implemented-equation points at all five coordinates, confirming that the decryptor performed the source-level mask operation above. It matched the intended plaintext points `q[j]G` at **0 of 5** coordinates:
+
+| Coordinate | Plaintext integer `q[j]` | Actual dense point equals `q[j]G` |
+|---:|---:|:---:|
+| 0 | 9 | No |
+| 1 | 1 | No |
+| 2 | -3 | No |
+| 3 | -3 | No |
+| 4 | 0 | No |
+
+The dense BSGS step was **not run**: the requested gate was exact point equality before BSGS, and that gate failed. No recovered dense integers or normalized dense output are claimed.
+
+### Equivalent sparse comparison
+
+The same actual miner ciphertexts, vectors, task ID, counters, keys and weights were adapted to sparse submissions by retaining each vector's nonzero indices and corresponding ciphertext entries. The actual sparse decryptor removed each miner's own base mask before weighting. Its returned points matched the plaintext oracle at every represented coordinate; coordinate 4 was absent from every miner and was restored as zero.
+
+**Executed:** actual `recover_vector()` returned `[9,1,-3,-3]` for sparse coordinates `[0,1,2,3]`; dense reconstruction produced `[9,1,-3,-3,0]`, exactly matching the independent oracle `[9,1,-3,-3,0]`. The actual `secure_aggregate()` sparse path returned `[1.5e-06,1.6666666666666665e-07,-5e-07,-5e-07,0.0]`; it matched `q/(10^6·sum(weights))` coordinate-wise within `rel_tol=1e-15`, `abs_tol=1e-20` (minor decimal representation difference only).
+
+### Root cause and conclusion
+
+The earlier test's arbitrary `skFE=13` was an invalid fixture for deciding whether backend/aggregator metadata derivation was consistent. T4-A corrected that limitation: the actual backend and aggregator functions now demonstrably derive the same scalar from identical metadata, yet the dense mask residual remains nonzero and every dense output point differs from the plaintext point.
+
+This is a **genuine defect in the current dense protocol implementation under the tested production path**, not an artifact of the arbitrary scalar. The key derivation hashes publisher/miner/task/nonce metadata; miner masks hash each miner's publisher shared point, counter and task ID; no implementation step computes or verifies the required weighted-mask equality. The derivation agreement alone cannot make the relation hold. This tested failure plus the source-derived necessary equation means dense mode must not be described as plaintext-correct under these implementations. The exact behavior is confirmed for the synthetic fixture; this audit makes no claim that the residual is nonzero for every conceivable input (it is overwhelmingly expected for unrelated hash-derived scalars).
+
+### Commands and outputs
+
+Executed from `fl_client/`:
+
+```powershell
+C:\Python314\python.exe -u t4a_dense_consistency_fixture.py
+```
+
+Observed: the actual miner module path was `fl_client/src/crypto/nddfe.py`; three encryptions ran and wrote `%TEMP%\healchain_t4a_dense_fixture.json`.
+
+Executed from `backend/`:
+
+```powershell
+npx.cmd tsx t4a_backend_derivation_harness.ts
+```
+
+Observed backend scalar `24768397189220969586612497960372016103298495027952897932892236070980441889417`; synthetic publisher address and three miner metadata keys were emitted. No database connection was made.
+
+Executed from `aggregator/`:
+
+```powershell
+C:\Python314\python.exe -u t4a_dense_consistency_harness.py
+```
+
+Observed: `skFE_equal=true`, all public-key and base-mask point checks `true`, `mask_cancels=false`, dense plaintext point matches all `false`, dense implemented-equation matches all `true`, sparse raw match `true`, sparse normalized match `true`; dense BSGS skipped after the point-equality gate failed.
+
+### T4-A files
+
+- `fl_client/t4a_dense_consistency_fixture.py`
+- `backend/t4a_backend_derivation_harness.ts`
+- `aggregator/t4a_dense_consistency_harness.py`
+- `T4Report.md` (this appended section and harness inventory)
+
+No production code/configuration, dependency, database, contract, or protocol behavior was modified. No deployment, commit or push was performed.
