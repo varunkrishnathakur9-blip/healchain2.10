@@ -13,6 +13,8 @@
 - **Hardhat node** runs on port 8545 (cannot be changed via config)
 - **Ganache** runs on port 7545 (default)
 - The deployment script automatically updates your env files
+- Current `BlockPublisher` contracts allow only the contract owner to publish blocks. The backend transaction signer must therefore be the same wallet as the deployment owner.
+- A successful block publication records the task as `PUBLISHED` in `HealChainEscrow` through the configured `RewardDistribution`. This prevents refunds after publication.
 
 ## 📋 Deployment Steps
 
@@ -43,6 +45,8 @@ The deployment script will:
 - ✅ Automatically update `backend/.env.development`
 - ✅ Display the deployed contract addresses
 
+The deployment also creates `BlockPublisher` and configures `RewardDistribution` as the authorized distributor in both `BlockPublisher` and `HealChainEscrow`.
+
 ### 5. Restart Services
 After deployment, restart:
 - **Frontend**: To pick up new `NEXT_PUBLIC_ESCROW_ADDRESS`
@@ -55,6 +59,15 @@ After deployment, restart:
 The deployment script uses:
 - `DEPLOYER_PRIVATE_KEY` from `contracts/.env` (or defaults to Hardhat account #0)
 - RPC URL: `http://127.0.0.1:7545` (Ganache)
+
+The deployer becomes the owner of `BlockPublisher`, and the backend submits publication transactions using `BACKEND_PRIVATE_KEY`. Configure the backend signer to use the same wallet as the deployer; otherwise legitimate backend publication calls will be rejected by `BlockPublisher`. The deployment script updates contract addresses but does not set or replace `BACKEND_PRIVATE_KEY`. Keep private keys out of documentation, logs, and source control.
+
+After deployment, verify that:
+- `BlockPublisher.owner()` is the address corresponding to the configured backend signer.
+- `HealChainEscrow.rewardDistributor()` and `BlockPublisher.rewardDistributor()` both equal the deployed `RewardDistribution` address.
+- The backend is configured with the new `ESCROW_ADDRESS`, `BLOCK_PUBLISHER_ADDRESS`, and `REWARD_CONTRACT_ADDRESS` values.
+
+These contracts are not upgradeable. Existing deployments do not gain the publication authorization, escrow publication marker, or refund protection by updating files or environment addresses alone; deploy the updated contracts and configure the services to use the new addresses.
 
 ### Network Settings
 
