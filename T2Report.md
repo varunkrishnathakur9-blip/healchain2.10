@@ -147,3 +147,16 @@ C:\Python314\python.exe -u t2c_validation_harness.py bsgs-boundary
 ```
 
 The validation phase printed each case and its actual acceptance/error. The small BSGS phase recovered all five values exactly. The boundary phase recovered both exact bounds and rejected both immediately-outside values as shown above. Files created for T2-C: `aggregator/t2c_validation_harness.py`; no production files were changed.
+
+## Collector-to-decryptor duplicate guard follow-up
+
+**Verified by executed test and source inspection:** `HealChainAggregator._wait_for_submissions` in `aggregator/src/main.py` calls `collect_and_validate_submissions` before returning accepted submissions. `HealChainAggregator.run` then passes those submissions to `_secure_aggregate`, which calls `secure_aggregate` and the sparse decryptor. In the collector, `_normalize_submission` parses the sparse payload and `_validate_submission_structure` checks for duplicate indices before `_verify_submission_signature`; duplicate indices raise `ValueError("Sparse nonzero_indices contain duplicates")`. The main path only passes accepted submissions onward, so this malformed duplicate-index submission does not reach sparse decryption.
+
+Executed `C:\Python314\python.exe -u t2c_validation_harness.py collector-path` from `aggregator/`. It called the real `collect_and_validate_submissions` using a synthetic duplicate-index sparse payload. Output:
+
+```text
+[M4] Rejected submission 0: Sparse nonzero_indices contain duplicates
+collector_duplicate rejected RuntimeError Insufficient valid submissions (0 < 1)
+```
+
+The final `RuntimeError` is the collector's minimum-participant check after it rejects the only submitted item; the logged structural rejection confirms the duplicate guard fired before signature verification/decryption. This confirms duplicate-index validation in the production collector-to-aggregator sequence. The direct decryptor still accumulates duplicate entries if called outside that collector boundary, as demonstrated above. The harness change was limited to `aggregator/t2c_validation_harness.py`; no production code changed.
