@@ -54,4 +54,24 @@ elif phase=="privacy":
     ix,pts,size=decrypt([subs[0]],[1])
     vals=[recover_discrete_log(p) for p in pts]
     print("singleton recovered",{"indices":ix,"values":vals,"source_plaintext_coordinate0":-2},flush=True)
+elif phase=="collector-path":
+    from aggregation.collector import collect_and_validate_submissions
+    from ecdsa import SigningKey, NIST256p, util
+    import hashlib
+    signer=SigningKey.generate(curve=NIST256p)
+    vk=signer.verifying_key
+    miner_pk=f"{int.from_bytes(vk.to_string()[:32],'big'):064x},{int.from_bytes(vk.to_string()[32:],'big'):064x}"
+    base=fixture["submissions"][0]
+    def run(indices,values,label):
+        payload={"format":"sparse","protocolVersion":"nddfe_sparse_v1","ctr":9,"totalSize":5,"nonzeroIndices":indices,"values":values,"baseMask":base["baseMask"]}
+        canonical=json.dumps(payload,sort_keys=True,separators=(",",":"))
+        score="0x"+"11"*32
+        msg=f"T2-SYNTHETIC|{canonical}|{score}|{miner_pk}"
+        sig=signer.sign_deterministic(msg.encode(),hashfunc=hashlib.sha256,sigencode=util.sigencode_der)
+        sub={"taskID":"T2-SYNTHETIC","format":"sparse","ciphertext":payload,"ciphertext_concat":canonical,"scoreCommit":score,"miner_pk":miner_pk,"signature":sig.hex(),"message":msg}
+        try:
+            valid=collect_and_validate_submissions(submissions=[sub],task_id="T2-SYNTHETIC",min_participants=1)
+            print(label,"accepted",len(valid),flush=True)
+        except Exception as e: print(label,"rejected",type(e).__name__,str(e),flush=True)
+    run([base["nonzeroIndices"][0]]*2,[base["values"][0]]*2,"collector_duplicate")
 else: raise SystemExit("phase must be bsgs-small, bsgs-boundary, validation, or privacy")
