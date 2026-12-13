@@ -136,7 +136,7 @@ temp/
 # ============================================
 # DEVELOPMENT
 # ============================================
-
+AGENTS.md
 .eslintcache
 .turbo/
 pnpm-lock.yaml
