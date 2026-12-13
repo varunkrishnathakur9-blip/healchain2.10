@@ -1,6 +1,8 @@
 import { prisma } from "../config/database.config.js";
-import { TaskStatus, GradientStatus } from "@prisma/client";
+import { Prisma, TaskStatus, GradientStatus } from "@prisma/client";
 import { normalizeMinerPublicKey } from "../utils/publicKey.js";
+import { getAddress } from "ethers";
+import { verifyMinerSubmissionSignature } from "../crypto/submissionSignature.js";
 
 const HEX_POINT_RE = /^(0x)?[0-9a-fA-F]+,(0x)?[0-9a-fA-F]+$/;
 const SPARSE_PROTOCOL_VERSION = "nddfe_sparse_v1";
@@ -17,6 +19,16 @@ type SparseCiphertextPayload = {
 
 function isHexPointEncoding(value: unknown): value is string {
   return typeof value === "string" && HEX_POINT_RE.test(value.trim());
+}
+
+function sortJsonKeys(value: any): any {
+  if (Array.isArray(value)) return value.map(sortJsonKeys);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value).sort().map((key) => [key, sortJsonKeys(value[key])])
+    );
+  }
+  return value;
 }
 
 function parseAndValidateSparseCiphertext(raw: string): string {
@@ -109,13 +121,25 @@ function parseAndValidateSparseCiphertext(raw: string): string {
 export async function submitGradient(input: {
   taskID: string;
   minerAddress: string;
+  authenticatedWalletAddress: string;
   minerPublicKey?: string; // Public key used to sign the submission
   scoreCommit: string;
   encryptedHash: string;
   ciphertext: string; // JSON array of EC points ["x_hex,y_hex", ...]
+  signedCiphertextConcat?: string;
   signature?: string; // Miner signature for submission verification
 }) {
-  const normalizedAddress = input.minerAddress.toLowerCase();
+  let normalizedAddress: string;
+  let authenticatedAddress: string;
+  try {
+    normalizedAddress = getAddress(input.minerAddress).toLowerCase();
+    authenticatedAddress = getAddress(input.authenticatedWalletAddress).toLowerCase();
+  } catch {
+    throw new Error("Invalid miner or authenticated wallet address");
+  }
+  if (normalizedAddress !== authenticatedAddress) {
+    throw new Error("Authenticated wallet does not match submitted minerAddress");
+  }
   const normalizedPublicKey = input.minerPublicKey?.trim()
     ? normalizeMinerPublicKey(input.minerPublicKey)
     : undefined;
@@ -126,18 +150,6 @@ export async function submitGradient(input: {
 
   if (!task || task.status !== TaskStatus.OPEN) {
     throw new Error("Task not accepting updates");
-  }
-
-  // Check for existing submission from this miner
-  const existing = await prisma.gradient.findFirst({
-    where: {
-      taskID: input.taskID,
-      minerAddress: normalizedAddress
-    }
-  });
-
-  if (existing) {
-    throw new Error("Gradient already submitted by this miner for this task");
   }
 
   if (!normalizedPublicKey) {
@@ -153,7 +165,18 @@ export async function submitGradient(input: {
       "Client must submit real NDD-FE ciphertext."
     );
   }
-  const normalizedCiphertext = parseAndValidateSparseCiphertext(input.ciphertext);
+  const ciphertextForSignature = input.signedCiphertextConcat ?? input.ciphertext;
+  if (typeof ciphertextForSignature !== "string" || !ciphertextForSignature.trim()) {
+    throw new Error("Canonical ciphertext used for miner signature is required");
+  }
+  const normalizedCiphertext = parseAndValidateSparseCiphertext(ciphertextForSignature);
+  const parsedCiphertext = JSON.parse(normalizedCiphertext) as SparseCiphertextPayload;
+  const signedCanonicalCiphertext = JSON.stringify(sortJsonKeys(parsedCiphertext));
+  if (parsedCiphertext.ctr !== task.currentRound) {
+    throw new Error(
+      `Stale or mismatched submission counter: expected task round ${task.currentRound}, received ${parsedCiphertext.ctr}`
+    );
+  }
 
   const miner = await prisma.miner.findUnique({
     where: {
@@ -168,6 +191,20 @@ export async function submitGradient(input: {
   });
   if (!miner) {
     throw new Error(`Miner ${normalizedAddress} is not registered for task ${input.taskID}`);
+  }
+
+  const unknownRoundLegacySubmission = await prisma.gradient.findFirst({
+    where: {
+      taskID: input.taskID,
+      minerAddress: normalizedAddress,
+      round: null,
+    },
+    select: { id: true },
+  });
+  if (unknownRoundLegacySubmission) {
+    throw new Error(
+      "An existing submission has an unknown round; review it before accepting another submission for this task"
+    );
   }
 
   // Enforce one unique keypair per miner and uniqueness across miners in same task.
@@ -215,6 +252,22 @@ export async function submitGradient(input: {
     );
   }
 
+  if (!input.signature) {
+    throw new Error("minerSignature is required for gradient submission");
+  }
+  const signatureValid = verifyMinerSubmissionSignature({
+    taskID: input.taskID,
+    ciphertext: signedCanonicalCiphertext,
+    scoreCommit: input.scoreCommit,
+    minerPk: input.minerPublicKey!,
+    registeredMinerPk: miner.publicKey || normalizedPublicKey,
+    message: [input.taskID, signedCanonicalCiphertext, input.scoreCommit, input.minerPublicKey!].join("|"),
+    signatureHex: input.signature,
+  });
+  if (!signatureValid) {
+    throw new Error("Invalid miner submission signature");
+  }
+
   // Backfill only for legacy rows where publicKey was missing.
   if (!miner.publicKey) {
     await prisma.miner.update({
@@ -230,15 +283,37 @@ export async function submitGradient(input: {
     });
   }
 
-  return prisma.gradient.create({
-    data: {
-      taskID: input.taskID,
-      minerAddress: normalizedAddress,
-      scoreCommit: input.scoreCommit,
-      encryptedHash: input.encryptedHash,
-      ciphertext: normalizedCiphertext, // Canonical sparse encrypted gradient payload
-      signature: input.signature || null, // Store signature if provided
-      status: GradientStatus.COMMITTED
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const currentTask = await tx.task.findUnique({
+        where: { taskID: input.taskID },
+        select: { status: true, currentRound: true },
+      });
+      if (
+        !currentTask ||
+        currentTask.status !== TaskStatus.OPEN ||
+        currentTask.currentRound !== task.currentRound
+      ) {
+        throw new Error("Task round changed while submission was being validated");
+      }
+
+      return tx.gradient.create({
+        data: {
+          taskID: input.taskID,
+          minerAddress: normalizedAddress,
+          round: currentTask.currentRound,
+          scoreCommit: input.scoreCommit,
+          encryptedHash: input.encryptedHash,
+          ciphertext: normalizedCiphertext, // Canonical sparse encrypted gradient payload
+          signature: input.signature,
+          status: GradientStatus.COMMITTED
+        }
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (error: any) {
+    if (error?.code === "P2002") {
+      throw new Error("Gradient already submitted by this miner for this task round");
     }
-  });
+    throw error;
+  }
 }

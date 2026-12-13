@@ -1,7 +1,10 @@
 import torch
 
 def validate_gradient_bounds(grads, max_magnitude):
-    """Ensure gradients are within safe bounds for quantization."""
+    """Reject non-finite gradients and ensure finite values fit safe bounds."""
+    if not torch.isfinite(grads).all().item():
+        raise ValueError("Gradient contains non-finite values")
+
     max_val = grads.abs().max().item()
     if max_val > max_magnitude:
         raise ValueError(f"Gradient magnitude {max_val} exceeds bound {max_magnitude}")

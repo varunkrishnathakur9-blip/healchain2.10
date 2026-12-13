@@ -70,21 +70,16 @@ def parse_point(serialized: str) -> Point:
     except Exception as e:
         raise ValueError(f"Invalid EC point encoding: {serialized}") from e
 
-    pt = Point(curve, x, y)
+    if not (0 <= x < P and 0 <= y < P):
+        raise ValueError("EC point coordinate is outside the P-256 field")
 
-    # Validate point is on curve
-    # Note: tinyec may create Point objects even for off-curve points (with warning)
-    # So we explicitly check using curve.on_curve(x, y)
-    if pt is None:
-        raise ValueError("Point not on secp256r1 curve")
-    
     if not curve.on_curve(x, y):
         raise ValueError(
             f"Point ({x}, {y}) is not on secp256r1 curve. "
             "Please ensure the point coordinates are valid."
         )
 
-    return pt
+    return Point(curve, x, y)
 
 
 def serialize_point(pt: Point) -> str:
@@ -105,19 +100,30 @@ def parse_hex_point(serialized: str) -> Point:
     Parse an EC point from a hex-encoded string.
     Format: "x_hex,y_hex"
     """
+    if not isinstance(serialized, str):
+        raise ValueError("Invalid hex EC point encoding")
+
     try:
-        x_hex, y_hex = serialized.split(',')
-        x = int(x_hex, 16)
-        y = int(y_hex, 16)
+        x_hex, y_hex = serialized.strip().split(',')
+        coords = []
+        for token in (x_hex, y_hex):
+            raw = token.strip()
+            if raw.lower().startswith("0x"):
+                raw = raw[2:]
+            if not raw or any(char not in "0123456789abcdefABCDEF" for char in raw):
+                raise ValueError("Coordinate is not hexadecimal")
+            coords.append(int(raw, 16))
+        x, y = coords
     except (ValueError, TypeError) as e:
         raise ValueError(f"Invalid hex EC point encoding: {serialized}") from e
 
-    # Create the point first, which might trigger a warning if it's off-curve
-    pt = Point(curve, x, y)
+    if not (0 <= x < P and 0 <= y < P):
+        raise ValueError("EC point coordinate is outside the P-256 field")
 
-    # Then, perform an explicit check to raise a controlled exception
     if not curve.on_curve(x, y):
-        raise ValueError(f"Point ({x}, {y}) is not on the secp256r1 curve.")
+        raise ValueError("EC point is not on the P-256 curve")
+
+    pt = Point(curve, x, y)
 
     return pt
 

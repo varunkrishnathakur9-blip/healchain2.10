@@ -33,6 +33,7 @@ from crypto.ec_utils import (
     point_add,
     point_mul,
     point_sub,
+    parse_hex_point as _parse_p256_hex_point,
 )
 from utils.logging import get_logger
 
@@ -57,20 +58,9 @@ def _parse_hex_point_cached(serialized: str) -> Point:
     where x_hex and y_hex are 64-character hex strings.
     """
     try:
-        x_hex, y_hex = serialized.split(",")
-        x = int(x_hex, 16)  # Parse as hex
-        y = int(y_hex, 16)  # Parse as hex
-    except Exception as e:
-        raise ValueError(f"Invalid hex EC point encoding: {serialized}") from e
-
-    pt = Point(curve, x, y)
-
-    # Validate point is on curve using tinyec's built-in validation
-    # The Point constructor already validates this, so we just check if it's None
-    if pt is None:
-        raise ValueError("Point not on secp256r1 curve")
-
-    return pt
+        return _parse_p256_hex_point(serialized)
+    except ValueError as e:
+        raise ValueError(f"Invalid P-256 EC point encoding: {serialized}") from e
 
 
 def parse_hex_point(serialized: str) -> Point:

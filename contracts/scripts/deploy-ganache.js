@@ -1,6 +1,12 @@
 import { ethers } from "ethers";
 
 async function main() {
+  const configuredPublisher = process.env.BACKEND_PUBLISHER_ADDRESS;
+  if (!ethers.isAddress(configuredPublisher || "") || ethers.getAddress(configuredPublisher) === ethers.ZeroAddress) {
+    throw new Error("Set BACKEND_PUBLISHER_ADDRESS to the intended backend publisher wallet address.");
+  }
+  const backendPublisherAddress = ethers.getAddress(configuredPublisher);
+
   console.log("🚀 Deploying to localhost");
 
   // Setup provider and wallet
@@ -113,6 +119,8 @@ async function main() {
     wallet
   );
   await (await blockPublisher.setRewardDistributor(rewardAddress)).wait();
+  await (await blockPublisher.authorizePublisher(backendPublisherAddress)).wait();
+  console.log("Backend publisher authorized:", backendPublisherAddress);
   console.log("   ✅ BlockPublisher.rewardDistributor set");
 
   // Deploy StakeRegistry (if artifact exists)

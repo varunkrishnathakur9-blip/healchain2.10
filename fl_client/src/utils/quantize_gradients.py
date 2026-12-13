@@ -18,6 +18,9 @@ def quantize_gradients(grads: torch.Tensor, scale: int = QUANTIZATION_SCALE) -> 
     Returns:
         Tuple of (quantized_grads, scale_used)
     """
+    if not torch.isfinite(grads).all().item():
+        raise ValueError("Cannot quantize non-finite gradients")
+
     # Clamp to prevent overflow
     clamped_grads = torch.clamp(grads, -MAX_QUANTIZED_VALUE/scale, MAX_QUANTIZED_VALUE/scale)
     
@@ -51,5 +54,10 @@ def validate_quantized_range(quantized_grads: torch.Tensor) -> bool:
     Returns:
         True if within bounds, False otherwise
     """
-    max_val = quantized_grads.abs().max().item()
-    return max_val <= MAX_QUANTIZED_VALUE
+    if quantized_grads.dtype != torch.int64:
+        return False
+
+    within_range = (quantized_grads >= -MAX_QUANTIZED_VALUE) & (
+        quantized_grads <= MAX_QUANTIZED_VALUE
+    )
+    return bool(torch.all(within_range).item())

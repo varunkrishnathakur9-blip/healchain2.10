@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { ethers } from "ethers";
 import fs from "fs/promises";
 import path from "path";
@@ -45,6 +46,12 @@ async function pickWallet(provider) {
 }
 
 async function main() {
+  const configuredPublisher = process.env.BACKEND_PUBLISHER_ADDRESS;
+  if (!ethers.isAddress(configuredPublisher || "") || ethers.getAddress(configuredPublisher) === ethers.ZeroAddress) {
+    throw new Error("Set BACKEND_PUBLISHER_ADDRESS to the intended backend publisher wallet address.");
+  }
+  const backendPublisherAddress = ethers.getAddress(configuredPublisher);
+
   console.log("Deploying strict M7 stack to localhost...");
   const provider = new ethers.JsonRpcProvider(LOCAL_RPC_URL);
   const wallet = await pickWallet(provider);
@@ -112,6 +119,8 @@ async function main() {
   console.log("Wiring reward distributor permissions...");
   await (await escrow.setRewardDistributor(rewardAddress)).wait();
   await (await blockPublisher.setRewardDistributor(rewardAddress)).wait();
+  await (await blockPublisher.authorizePublisher(backendPublisherAddress)).wait();
+  console.log(`Authorized backend publisher: ${backendPublisherAddress}`);
   console.log("Reward distributor wiring complete.");
 
   let stakeRegistryAddress = null;

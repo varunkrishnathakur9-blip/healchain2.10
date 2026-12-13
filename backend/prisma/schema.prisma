@@ -93,6 +93,7 @@ model Gradient {
   id           String @id @default(cuid())
   taskID       String
   minerAddress String
+  round        Int?
 
   scoreCommit   String
   encryptedHash String
@@ -105,6 +106,7 @@ model Gradient {
   miner Miner @relation(fields: [taskID, minerAddress], references: [taskID, address])
 
   @@index([taskID, minerAddress])
+  @@unique([taskID, minerAddress, round])
 }
 
 model Block {

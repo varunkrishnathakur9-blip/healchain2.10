@@ -14,6 +14,7 @@ contract BlockPublisher is Ownable {
 
     uint256 public constant PUBLISHER_REVEAL_WINDOW = 1 days;
     address public rewardDistributor;
+    mapping(address => bool) public authorizedPublishers;
 
     modifier onlyRewardDistributor() {
         require(msg.sender == rewardDistributor, "Only reward distributor");
@@ -44,11 +45,30 @@ contract BlockPublisher is Ownable {
     );
     event RewardDistributorUpdated(address indexed rewardDistributor);
     event BlockDistributionMarked(string indexed taskID);
+    event PublisherAuthorized(address indexed publisher);
+    event PublisherRevoked(address indexed publisher);
+
+    modifier onlyAuthorizedPublisher() {
+        require(authorizedPublishers[msg.sender], "Only authorized publisher");
+        _;
+    }
 
     function setRewardDistributor(address distributor) external onlyOwner {
         require(distributor != address(0), "Invalid distributor");
         rewardDistributor = distributor;
         emit RewardDistributorUpdated(distributor);
+    }
+
+    function authorizePublisher(address publisher) external onlyOwner {
+        require(publisher != address(0), "Invalid publisher");
+        authorizedPublishers[publisher] = true;
+        emit PublisherAuthorized(publisher);
+    }
+
+    function revokePublisher(address publisher) external onlyOwner {
+        require(publisher != address(0), "Invalid publisher");
+        authorizedPublishers[publisher] = false;
+        emit PublisherRevoked(publisher);
     }
 
     // M6: Publish aggregated model block
@@ -59,7 +79,7 @@ contract BlockPublisher is Ownable {
         address aggregator,
         address[] calldata participants,
         bytes32[] calldata scoreCommits
-    ) external onlyOwner {
+    ) external onlyAuthorizedPublisher {
         _publishBlock(taskID, modelHash, accuracy, aggregator, participants, scoreCommits);
     }
 
@@ -70,7 +90,7 @@ contract BlockPublisher is Ownable {
         uint256 accuracy,
         address[] calldata participants,
         bytes32[] calldata scoreCommits
-    ) external onlyOwner {
+    ) external onlyAuthorizedPublisher {
         _publishBlock(taskID, modelHash, accuracy, msg.sender, participants, scoreCommits);
     }
 

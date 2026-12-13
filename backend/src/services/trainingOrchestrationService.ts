@@ -73,7 +73,8 @@ export async function triggerTraining(
   const existingGradient = await prisma.gradient.findFirst({
     where: {
       taskID,
-      minerAddress: minerAddress.toLowerCase()
+      minerAddress: minerAddress.toLowerCase(),
+      round: miner.task.currentRound
     },
     select: { id: true }
   });
@@ -321,7 +322,8 @@ export async function triggerSubmission(
         taskID,
         address: minerAddress.toLowerCase()
       }
-    }
+    },
+    include: { task: true }
   });
 
   if (!miner) {
@@ -335,7 +337,8 @@ export async function triggerSubmission(
   const existingGradient = await prisma.gradient.findFirst({
     where: {
       taskID,
-      minerAddress: minerAddress.toLowerCase()
+      minerAddress: minerAddress.toLowerCase(),
+      round: miner.task.currentRound
     },
     select: { id: true }
   });

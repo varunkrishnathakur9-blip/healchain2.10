@@ -22,9 +22,14 @@ async function readArtifact(name, cwd) {
 async function main() {
   const rpcUrl = process.env.SEPOLIA_RPC_URL;
   const privateKey = process.env.DEPLOYER_PRIVATE_KEY;
+  const configuredPublisher = process.env.BACKEND_PUBLISHER_ADDRESS;
   if (!rpcUrl || !privateKey) {
     throw new Error("Missing SEPOLIA_RPC_URL or DEPLOYER_PRIVATE_KEY");
   }
+  if (!ethers.isAddress(configuredPublisher || "") || ethers.getAddress(configuredPublisher) === ethers.ZeroAddress) {
+    throw new Error("Set BACKEND_PUBLISHER_ADDRESS to the intended backend publisher wallet address.");
+  }
+  const backendPublisherAddress = ethers.getAddress(configuredPublisher);
 
   const provider = new ethers.JsonRpcProvider(rpcUrl);
   const wallet = new ethers.Wallet(privateKey, provider);
@@ -84,6 +89,8 @@ async function main() {
   console.log("Wiring reward distributor permissions...");
   await (await escrow.setRewardDistributor(rewardAddress)).wait();
   await (await blockPublisher.setRewardDistributor(rewardAddress)).wait();
+  await (await blockPublisher.authorizePublisher(backendPublisherAddress)).wait();
+  console.log(`Authorized backend publisher: ${backendPublisherAddress}`);
   console.log("Reward distributor wiring complete.");
 
   const frontendEnvPath = path.join(cwd, "..", "frontend", ".env.local");

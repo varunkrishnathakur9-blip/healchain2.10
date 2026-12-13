@@ -44,11 +44,15 @@ router.post(
       await submitGradient({
         taskID: req.body.taskID,
         minerAddress: req.body.minerAddress,
+        authenticatedWalletAddress: (req as any).walletAddress,
         minerPublicKey: req.body.miner_pk, // Public key used for miner signature verification
         scoreCommit: req.body.scoreCommit,
         encryptedHash: req.body.encryptedHash,
-        ciphertext: req.body.ciphertext, // Optional: JSON array of EC points
-        signature: req.body.minerSignature // Miner signature (different from wallet auth signature)
+        ciphertext: typeof req.body.ciphertext === "string"
+          ? req.body.ciphertext
+          : req.body.ciphertext_concat,
+        signedCiphertextConcat: req.body.ciphertext_concat,
+        signature: req.body.minerSignature // P-256 signature; wallet auth uses req.body.signature
       });
 
       res.json({ status: "SUBMITTED" });
@@ -407,11 +411,12 @@ router.get(
       // Full ciphertext is fetched per-submission via dedicated endpoint to avoid
       // huge JSON payloads causing `RangeError: Invalid string length`.
       const gradients = await prisma.gradient.findMany({
-        where: { taskID },
+        where: { taskID, round: task.currentRound },
         select: {
           id: true,
           taskID: true,
           minerAddress: true,
+          round: true,
           scoreCommit: true,
           encryptedHash: true,
           signature: true,

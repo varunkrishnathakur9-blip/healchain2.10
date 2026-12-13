@@ -1,3 +1,5 @@
+import math
+
 import torch
 
 def gradient_l2_norm(delta_prime, scale=None):
@@ -11,8 +13,14 @@ def gradient_l2_norm(delta_prime, scale=None):
     Returns:
         L2 norm as float
     """
+    if not torch.isfinite(delta_prime).all().item():
+        raise ValueError("Gradient contains non-finite values; cannot compute score")
+
     if scale is not None and delta_prime.dtype != torch.float32:
         # Dequantize for accurate norm computation
         delta_prime = delta_prime.float() / scale
-    
-    return torch.norm(delta_prime, p=2).item()
+
+    norm = torch.norm(delta_prime, p=2).item()
+    if not math.isfinite(norm):
+        raise ValueError("Gradient norm is not finite")
+    return norm

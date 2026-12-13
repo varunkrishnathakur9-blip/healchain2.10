@@ -29,6 +29,7 @@ from typing import Dict, List
 
 from utils.validation import verify_signature
 from utils.logging import get_logger
+from crypto.ec_utils import parse_hex_point
 
 logger = get_logger("aggregation.collector")
 
@@ -274,6 +275,10 @@ def _validate_submission_structure(sub: Dict, task_id: str):
                 raise ValueError("Sparse nonzero_indices out of bounds")
         if not isinstance(sub["base_mask"], str) or not _is_hex_point_encoding(sub["base_mask"]):
             raise ValueError("Sparse base_mask format invalid")
+        try:
+            parse_hex_point(sub["base_mask"])
+        except ValueError as e:
+            raise ValueError("Sparse base_mask is not a valid P-256 point") from e
 
     # Validate ciphertext point format (should be hex points)
     for ct in sub["ciphertext"]:
@@ -281,6 +286,10 @@ def _validate_submission_structure(sub: Dict, task_id: str):
             raise ValueError("Ciphertext entries must be strings")
         if not _is_hex_point_encoding(ct):
             raise ValueError("Invalid ciphertext point encoding")
+        try:
+            parse_hex_point(ct)
+        except ValueError as e:
+            raise ValueError("Ciphertext entry is not a valid P-256 point") from e
 
 
 def _is_hex_point_encoding(value: str) -> bool:

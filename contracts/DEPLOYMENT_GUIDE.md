@@ -13,7 +13,7 @@
 - **Hardhat node** runs on port 8545 (cannot be changed via config)
 - **Ganache** runs on port 7545 (default)
 - The deployment script automatically updates your env files
-- Current `BlockPublisher` contracts allow only the contract owner to publish blocks. The backend transaction signer must therefore be the same wallet as the deployment owner.
+- The owner administers `BlockPublisher`; publication is restricted to addresses explicitly authorized by the owner.
 - A successful block publication records the task as `PUBLISHED` in `HealChainEscrow` through the configured `RewardDistribution`. This prevents refunds after publication.
 
 ## 📋 Deployment Steps
@@ -38,6 +38,9 @@ node scripts/deploy-final-working.mjs
 ```
 
 ### 4. What Happens
+
+The script deploys `HealChainEscrow`, `BlockPublisher`, and `RewardDistribution`. It retains the deployer as owner, wires `RewardDistribution` as distributor in the two applicable contracts, and authorizes `BACKEND_PUBLISHER_ADDRESS` as the separate block publisher.
+
 The deployment script will:
 - ✅ Deploy `HealChainEscrow` to Ganache
 - ✅ Deploy `RewardDistribution` to Ganache  
@@ -45,12 +48,10 @@ The deployment script will:
 - ✅ Automatically update `backend/.env.development`
 - ✅ Display the deployed contract addresses
 
-The deployment also creates `BlockPublisher` and configures `RewardDistribution` as the authorized distributor in both `BlockPublisher` and `HealChainEscrow`.
-
 ### 5. Restart Services
 After deployment, restart:
 - **Frontend**: To pick up new `NEXT_PUBLIC_ESCROW_ADDRESS`
-- **Backend**: To pick up new `ESCROW_ADDRESS` and `RPC_URL`
+- **Backend**: To pick up `ESCROW_ADDRESS`, `BLOCK_PUBLISHER_ADDRESS`, `REWARD_CONTRACT_ADDRESS`, and `RPC_URL`
 
 ## 🔧 Configuration
 
@@ -58,12 +59,16 @@ After deployment, restart:
 
 The deployment script uses:
 - `DEPLOYER_PRIVATE_KEY` from `contracts/.env` (or defaults to Hardhat account #0)
+- `BACKEND_PUBLISHER_ADDRESS`, the public wallet address derived from the backend's `BACKEND_PRIVATE_KEY` (required; no fallback is used)
 - RPC URL: `http://127.0.0.1:7545` (Ganache)
 
-The deployer becomes the owner of `BlockPublisher`, and the backend submits publication transactions using `BACKEND_PRIVATE_KEY`. Configure the backend signer to use the same wallet as the deployer; otherwise legitimate backend publication calls will be rejected by `BlockPublisher`. The deployment script updates contract addresses but does not set or replace `BACKEND_PRIVATE_KEY`. Keep private keys out of documentation, logs, and source control.
+Set `BACKEND_PUBLISHER_ADDRESS` in `contracts/.env` (or the deployment process environment) before running any deployment script. It must be the address derived from the backend's `BACKEND_PRIVATE_KEY`. The scripts validate that it is a nonzero address but do not compare it with the private key; verify the match before deployment.
+
+The deployer remains the owner of `BlockPublisher`; the backend publisher is granted a separate role and does not receive administrative ownership. The deployment scripts authorize the configured address but do not read, set, or replace the backend private key. Keep private keys out of documentation, logs, and source control.
 
 After deployment, verify that:
-- `BlockPublisher.owner()` is the address corresponding to the configured backend signer.
+- `BlockPublisher.owner()` remains the deployment administrator.
+- `BlockPublisher.authorizedPublishers(BACKEND_PUBLISHER_ADDRESS)` is `true`, and the configured address matches the backend signer.
 - `HealChainEscrow.rewardDistributor()` and `BlockPublisher.rewardDistributor()` both equal the deployed `RewardDistribution` address.
 - The backend is configured with the new `ESCROW_ADDRESS`, `BLOCK_PUBLISHER_ADDRESS`, and `REWARD_CONTRACT_ADDRESS` values.
 
@@ -100,9 +105,11 @@ If the automatic deployment fails, you can manually:
    npx hardhat run scripts/deploy-ganache.js --network localhost
    ```
 
+   Set `BACKEND_PUBLISHER_ADDRESS` before running this command; the script authorizes that address without transferring ownership.
+
 2. Copy the addresses to:
    - `frontend/.env.local`: `NEXT_PUBLIC_ESCROW_ADDRESS=...`
-   - `backend/.env.development`: `ESCROW_ADDRESS=...`
+   - `backend/.env.development`: `ESCROW_ADDRESS=...`, `BLOCK_PUBLISHER_ADDRESS=...`, and `REWARD_CONTRACT_ADDRESS=...`
 
 ## ✅ Verification
 
