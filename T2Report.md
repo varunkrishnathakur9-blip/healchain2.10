@@ -90,3 +90,60 @@ Observed output included `"expected": [-4, 12, 3, 0, -1]`, `"recovered": [-4, 12
 - `T2Report.md` — this report.
 
 The ciphertext fixture is temporary and is not a repository file.
+
+## T2-C: Boundary, validation, weights, and sparse privacy
+
+These tests reuse the synthetic temporary fixture from T2. The original basic oracle test was not repeated. All checks used the actual aggregator modules in a process whose working directory was `aggregator/` and whose only added import root was `aggregator/src`.
+
+### BSGS boundaries
+
+**Verified by executed tests** with the configured bounds unchanged at ±10,000,000,000:
+
+| Input discrete log | Result |
+|---:|---|
+| 0, 1, -1, 123, -456 | Exact recovery |
+| +10,000,000,000 | Exact recovery |
+| -10,000,000,000 | Exact recovery |
+| +10,000,000,001 | `ValueError: Discrete log not found in range [-10000000000, 10000000000]` |
+| -10,000,000,001 | Same explicit `ValueError` |
+
+Boundary cases took about one minute total in the process; no values outside the supported range were returned as integers.
+
+### Duplicate indices and payload validation
+
+**Verified by executed tests:** Direct `ndd_fe_decrypt_sparse` accepts repeated indices. Repeating the same index and ciphertext twice produced one output coordinate with recovered value `-4` (the fixture value `-2` accumulated twice). Repeating index 0 with ciphertexts representing `-2` and `+3` produced recovered value `1`. Thus this low-level function accumulates duplicate coordinate entries, including different ciphertext values; order does not prevent that sum.
+
+The normal collector path has a duplicate guard: `_validate_submission_structure` in `aggregator/src/aggregation/collector.py` checks `len(set(nonzero_indices)) == len(nonzero_indices)` and raises `ValueError("Sparse nonzero_indices contain duplicates")`. The T2-C harness exercised the decryptor directly for characterization, not the full signature-validation collector path; source inspection confirms the collector guard, but the guard’s end-to-end invocation was not part of these executed cases. Reordered index/value pairs preserve length and can pass structural checks; the signature binds the submitted serialized payload, while semantic intent still depends on the producer’s index/value pairing.
+
+Executed checks at the sparse decrypt interface:
+
+- Matching dimensions accepted. Smaller or larger nonzero-weight submission `total_size` rejected with `ValueError`.
+- A different dimension on a zero-weight submission was accepted/skipped. If the first submission had zero weight and declared size 6 while the next nonzero-weight submission declared size 5, the latter was rejected against the first submission’s size. Therefore dimension validation is not consistent across all submissions: the initial submission defines the expected dimension, and zero-weight submissions bypass the per-submission check.
+- Matching counters accepted; mismatch rejected. Negative counter rejected explicitly. Missing counter was rejected as `None` mismatching expected counter. Protocol mismatch and missing base mask were rejected.
+- An index beyond `total_size` in a payload with aligned index/value lengths is rejected by the decryptor. A length mismatch is rejected before index range evaluation.
+- Empty sparse updates were not executed here.
+
+Collector source additionally validates protocol version, nonnegative integer counter, positive total size, list types, index/value length, duplicate indices, index range, base-mask encoding and ciphertext point encodings. The decryptor itself checks protocol, counter, dimension for nonzero weights, list lengths, index range and base-mask presence, but does not reject duplicate indices.
+
+### Weights and normalization
+
+**Verified by executed tests:** `_validate_aggregation_weights` accepted positive `[2,3]`, zero-member `[2,0]`, and large `[1,000,000,1]` weights. It rejected negative weights, all-zero total, nonnumeric input, and booleans. The zero-weight member is intentionally skipped by sparse decryption; positive total weight is required. T2’s earlier executed oracle run verifies final normalization for `[2,3]`: result is `q/(10^6*5)`.
+
+The T2-C harness validated the large weight as input but did not run a full BSGS recovery with it. Integer EC exponents are not machine-word bounded in Python; extremely large values can expand the BSGS search range and cause severe runtime/resource cost. Integer overflow is not expected in Python arithmetic, but EC scalar operations are modulo curve order, so ranges must remain compatible with the configured bounded discrete-log recovery.
+
+### Sparse privacy demonstration
+
+**Verified by executed synthetic test:** For a coordinate contributed only by miner 1, the actual sparse decryption path with the designated aggregator scalar recovered miner 1’s fixture value `-2` at coordinate 0. The serialized payload gives the aggregator `nonzeroIndices`, ciphertext point strings, `baseMask`, dimension, counter and protocol version. The decryptor subtracts that miner’s base mask and, with `skA`, applies the inverse scalar before BSGS. When only one miner contributes to an index and its weight is known, the recovered weighted coordinate reveals that miner’s value (dividing by its nonzero weight where exact integer division applies). This is a confirmed disclosure to the designated aggregator for the tested synthetic case, not a claim about external observers lacking `skA` or a real participant’s data.
+
+### Harness commands and files
+
+Run separately from `aggregator/`:
+
+```powershell
+C:\Python314\python.exe -u t2c_validation_harness.py validation
+C:\Python314\python.exe -u t2c_validation_harness.py bsgs-small
+C:\Python314\python.exe -u t2c_validation_harness.py privacy
+C:\Python314\python.exe -u t2c_validation_harness.py bsgs-boundary
+```
+
+The validation phase printed each case and its actual acceptance/error. The small BSGS phase recovered all five values exactly. The boundary phase recovered both exact bounds and rejected both immediately-outside values as shown above. Files created for T2-C: `aggregator/t2c_validation_harness.py`; no production files were changed.
