@@ -49,15 +49,13 @@ from main import main
 REQUIRED_ENV_VARS = [
     "TASK_ID",
     "BACKEND_URL",
-    "AGGREGATOR_SK",
-    "AGGREGATOR_PK",
-    "TP_PUBLIC_KEY",
-    "FE_FUNCTION_KEY",
 ]
 
 
 def _validate_env():
     missing = [k for k in REQUIRED_ENV_VARS if not os.getenv(k)]
+    if not (os.getenv("AGGREGATOR_KEYRING") or os.getenv("AGGREGATOR_SK")):
+        missing.append("AGGREGATOR_KEYRING or AGGREGATOR_SK")
     if missing:
         raise EnvironmentError(
             f"Missing required environment variables: {', '.join(missing)}"

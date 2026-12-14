@@ -40,6 +40,7 @@ from state.progress import ProgressTracker
 
 from backend_iface.receiver import BackendReceiver
 from backend_iface.sender import BackendSender
+from state.task_config import TaskConfiguration, TaskKeyRegistry
 
 from aggregation.collector import collect_and_validate_submissions
 from aggregation.aggregator import secure_aggregate
@@ -56,7 +57,6 @@ from consensus.feedback import collect_feedback
 from consensus.majority import has_majority
 
 from utils.logging import get_logger
-from utils.env_sync import sync_task_keys_to_env
 from utils.signing import sign_hash_hex_with_scalar
 from utils.performance_metrics import record_metric_event
 
@@ -90,15 +90,18 @@ class HealChainAggregator:
     One instance == one taskID
     """
 
-    def __init__(self, task_id: str):
-        self.task_id = task_id
+    def __init__(self, task_config: TaskConfiguration):
+        if not isinstance(task_config, TaskConfiguration):
+            raise TypeError("HealChainAggregator requires an immutable TaskConfiguration")
+        self.task_config = task_config
+        self.task_id = task_config.task_id
 
-        self.state = TaskState(task_id)
-        self.keys = KeyManager(task_id)
-        self.progress = ProgressTracker(task_id)
+        self.state = TaskState(self.task_id)
+        self.keys = KeyManager(task_config)
+        self.progress = ProgressTracker(self.task_id)
 
-        self.backend_rx = BackendReceiver(task_id)
-        self.backend_tx = BackendSender(task_id)
+        self.backend_rx = BackendReceiver(self.task_id)
+        self.backend_tx = BackendSender(task_config)
 
         self.running = False
         self.runtime_evaluator = None
@@ -354,31 +357,17 @@ class HealChainAggregator:
         
         Algorithm 2.2: skFE is derived from backend metadata (deterministic).
         """
-        import os
-        
-        # Get aggregator address from environment
-        aggregator_address = os.getenv("AGGREGATOR_ADDRESS")
-        
-        # Fetch metadata once to share between components
+        # Task identity and public keys were fetched and validated before startup.
         metadata = self.backend_rx.fetch_key_derivation_metadata()
         if not metadata:
             raise RuntimeError("Could not fetch task metadata from backend")
-        task_public_keys = self.backend_rx.fetch_task_public_keys() or {}
-
-        try:
-            changed_keys = sync_task_keys_to_env(self.task_id, task_public_keys)
-            if changed_keys:
-                logger.info(
-                    f"[Aggregator] Synced task keys into .env: {', '.join(changed_keys)}"
-                )
-        except Exception as e:
-            logger.warning(f"[Aggregator] Failed to sync task keys into .env: {e}")
+        if metadata.get("taskID") != self.task_id:
+            raise RuntimeError("Backend key-derivation metadata is for a different task")
 
         # Load keys (skFE will be derived from backend using metadata)
         self.keys.load(
-            aggregator_address=aggregator_address,
             metadata=metadata,
-            task_public_keys=task_public_keys,
+            task_public_keys=self.task_config.public_keys(),
         )
         # Load state metadata
         self.state.load_metadata(metadata=metadata)
@@ -720,7 +709,17 @@ def main():
     if not task_id:
         raise EnvironmentError("TASK_ID not set")
 
-    aggregator = HealChainAggregator(task_id)
+    receiver = BackendReceiver(task_id)
+    task_public_keys = receiver.fetch_task_public_keys()
+    if not task_public_keys:
+        raise RuntimeError("Could not fetch task public-key metadata from backend")
+    selected_address = str(task_public_keys.get("aggregatorAddress") or "")
+    task_config = TaskKeyRegistry.from_environment().for_task(
+        task_id=task_id,
+        selected_address=selected_address,
+        public_keys=task_public_keys,
+    )
+    aggregator = HealChainAggregator(task_config)
     aggregator.run()
 
 

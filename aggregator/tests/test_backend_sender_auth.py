@@ -1,7 +1,9 @@
 import os
 import sys
+from dataclasses import FrozenInstanceError
 from unittest.mock import Mock, patch
 
+import pytest
 from eth_account import Account
 from eth_account.messages import encode_defunct
 
@@ -11,6 +13,9 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 from backend_iface.sender import BackendSender
+from config.curve import G
+from crypto.ec_utils import serialize_point
+from state.task_config import TaskConfiguration
 
 
 def _wallet():
@@ -34,6 +39,21 @@ def _response(status_code: int, body=None):
     return response
 
 
+def _task_config(task_id: str, scalar: int = 1) -> TaskConfiguration:
+    return TaskConfiguration(
+        task_id=task_id,
+        aggregator_address=Account.from_key(scalar.to_bytes(32, "big")).address,
+        aggregator_private_scalar=scalar,
+        aggregator_public_key=serialize_point(scalar * G),
+        publisher_public_key=serialize_point(9 * G),
+    )
+
+
+@pytest.fixture(autouse=True)
+def _disable_metrics_side_effect(monkeypatch):
+    monkeypatch.setattr("backend_iface.sender.record_metric_event", lambda **kwargs: None)
+
+
 def test_publish_requests_task_scoped_nonce_signs_exact_message_and_sends_auth_fields(monkeypatch, caplog):
     private_key = _wallet()
     address = private_key.address
@@ -41,10 +61,9 @@ def test_publish_requests_task_scoped_nonce_signs_exact_message_and_sends_auth_f
     message = _nonce_message(address, task_id)
     nonce_response = _response(201, {"message": message, "expiresAt": "2099-01-01T00:00:00.000Z"})
     publish_response = _response(200)
-    monkeypatch.setenv("AGGREGATOR_SK", "1")
-    monkeypatch.setenv("AGGREGATOR_ADDRESS", address.lower())
     monkeypatch.setenv("BACKEND_URL", "http://backend.test")
-    sender = BackendSender(task_id)
+    task_config = _task_config(task_id)
+    sender = BackendSender(task_config)
 
     payload = {
         "task_id": task_id,
@@ -81,15 +100,13 @@ def test_publish_requests_task_scoped_nonce_signs_exact_message_and_sends_auth_f
         encode_defunct(text=message), signature=sent["signature"]
     )
     assert recovered.lower() == address.lower()
+    with pytest.raises(FrozenInstanceError):
+        task_config.task_id = "other-task"
 
 
 def test_nonce_issuance_failure_does_not_send_unauthenticated_publish(monkeypatch):
-    private_key = _wallet()
-    address = private_key.address
-    monkeypatch.setenv("AGGREGATOR_SK", "1")
-    monkeypatch.setenv("AGGREGATOR_ADDRESS", address)
     monkeypatch.setenv("BACKEND_URL", "http://backend.test")
-    sender = BackendSender("synthetic-task-42")
+    sender = BackendSender(_task_config("synthetic-task-42"))
 
     with patch("backend_iface.sender.requests.post", return_value=_response(503)) as post:
         assert sender.publish_payload({"task_id": "synthetic-task-42"}) is False
@@ -98,14 +115,11 @@ def test_nonce_issuance_failure_does_not_send_unauthenticated_publish(monkeypatc
     assert post.call_args.args[0] == "http://backend.test/auth/nonce"
 
 
-def test_wrong_nonce_scope_or_signer_identity_never_reaches_publish(monkeypatch, caplog):
+def test_wrong_nonce_scope_never_reaches_publish(monkeypatch, caplog):
     private_key = _wallet()
     address = private_key.address
-    synthetic_secret = "0x" + ("0" * 63) + "1"
-    monkeypatch.setenv("AGGREGATOR_SK", synthetic_secret)
-    monkeypatch.setenv("AGGREGATOR_ADDRESS", address)
     monkeypatch.setenv("BACKEND_URL", "http://backend.test")
-    sender = BackendSender("synthetic-task-42")
+    sender = BackendSender(_task_config("synthetic-task-42"))
     wrong_scope = _response(
         201,
         {"message": _nonce_message(address, "other-task"), "expiresAt": "2099-01-01T00:00:00Z"},
@@ -115,31 +129,25 @@ def test_wrong_nonce_scope_or_signer_identity_never_reaches_publish(monkeypatch,
         assert sender.publish_payload({"task_id": "synthetic-task-42"}) is False
     assert post.call_count == 1
 
-    monkeypatch.setenv("AGGREGATOR_ADDRESS", "0x0000000000000000000000000000000000000002")
-    with patch("backend_iface.sender.requests.post") as post:
-        assert sender.publish_payload({"task_id": "synthetic-task-42"}) is False
-    post.assert_not_called()
-    assert synthetic_secret not in caplog.text
+    assert "private" not in caplog.text.lower()
 
 
 def test_payload_task_mismatch_is_rejected_before_nonce_request(monkeypatch):
-    private_key = _wallet()
-    monkeypatch.setenv("AGGREGATOR_SK", "1")
-    monkeypatch.setenv("AGGREGATOR_ADDRESS", private_key.address)
     monkeypatch.setenv("BACKEND_URL", "http://backend.test")
-    sender = BackendSender("expected-task")
+    sender = BackendSender(_task_config("expected-task"))
 
     with patch("backend_iface.sender.requests.post") as post:
         assert sender.publish_payload({"task_id": "different-task"}) is False
     post.assert_not_called()
 
 
-def test_invalid_signing_key_does_not_request_nonce_or_publish(monkeypatch):
-    monkeypatch.setenv("AGGREGATOR_SK", "not-a-private-scalar")
-    monkeypatch.delenv("AGGREGATOR_ADDRESS", raising=False)
-    monkeypatch.setenv("BACKEND_URL", "http://backend.test")
-    sender = BackendSender("synthetic-task-42")
-
-    with patch("backend_iface.sender.requests.post") as post:
-        assert sender.publish_payload({"task_id": "synthetic-task-42"}) is False
-    post.assert_not_called()
+def test_invalid_or_wrong_task_credentials_are_rejected_before_sender_creation():
+    address = Account.from_key((2).to_bytes(32, "big")).address
+    with pytest.raises(ValueError, match="does not match selected aggregator"):
+        TaskConfiguration(
+            task_id="synthetic-task-42",
+            aggregator_address=address,
+            aggregator_private_scalar=1,
+            aggregator_public_key=serialize_point(G),
+            publisher_public_key=serialize_point(9 * G),
+        )

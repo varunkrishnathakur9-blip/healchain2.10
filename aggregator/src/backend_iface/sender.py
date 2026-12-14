@@ -14,7 +14,8 @@ Responsibilities:
 SECURITY MODEL:
 ---------------
 - Backend is UNTRUSTED
-- This module performs NO cryptographic signing or verification
+- Performs EIP-191 wallet authentication signing for M6 only
+- Does not verify miner ciphertexts, signatures, or aggregation data
 - All payloads are assumed to be validated upstream
 """
 
@@ -28,6 +29,7 @@ from eth_account.messages import encode_defunct
 
 from utils.logging import get_logger
 from utils.performance_metrics import record_metric_event
+from state.task_config import TaskConfiguration
 
 logger = get_logger("backend_iface.sender")
 
@@ -37,8 +39,11 @@ class BackendSender:
     Thin client for sending data to the backend relay.
     """
 
-    def __init__(self, task_id: str):
-        self.task_id = task_id
+    def __init__(self, task_config: TaskConfiguration):
+        if not isinstance(task_config, TaskConfiguration):
+            raise TypeError("BackendSender requires an immutable TaskConfiguration")
+        self.task_config = task_config
+        self.task_id = task_config.task_id
         self.base_url = self._load_backend_url()
         self._http_timeout = (
             float(os.getenv("BACKEND_CONNECT_TIMEOUT", "5")),
@@ -223,21 +228,16 @@ class BackendSender:
 
     def _create_publish_auth_proof(self, task_id: str) -> Dict[str, str]:
         """Obtain and EIP-191 sign a one-time proof as this task's aggregator wallet."""
-        raw_key = os.getenv("AGGREGATOR_SK", "").strip()
-        if not raw_key:
-            raise ValueError("AGGREGATOR_SK is not configured")
-
         try:
-            scalar = int(raw_key, 0)
+            scalar = self.task_config.aggregator_private_scalar
             private_key = scalar.to_bytes(32, byteorder="big")
             account = Account.from_key(private_key)
         except Exception as exc:
-            raise ValueError("AGGREGATOR_SK is not a valid wallet signing key") from exc
+            raise ValueError("Task signing credential is invalid") from exc
 
         address = account.address
-        configured_address = os.getenv("AGGREGATOR_ADDRESS", "").strip()
-        if configured_address and configured_address.lower() != address.lower():
-            raise ValueError("AGGREGATOR_SK does not match configured AGGREGATOR_ADDRESS")
+        if self.task_config.aggregator_address.lower() != address.lower():
+            raise ValueError("Task signing credential no longer matches its selected address")
 
         response = requests.post(
             f"{self.base_url}/auth/nonce",

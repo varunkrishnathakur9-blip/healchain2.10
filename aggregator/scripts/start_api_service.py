@@ -92,6 +92,10 @@ def prompt_aggregator_private_key():
     if mp.current_process().name != "MainProcess":
         return
 
+    # Multi-identity deployments provide a keyring and do not use the legacy prompt.
+    if (os.getenv("AGGREGATOR_KEYRING") or "").strip():
+        return
+
     prompt_enabled = os.getenv("PROMPT_FOR_AGGREGATOR_SK", "1") != "0"
     if not prompt_enabled:
         return
@@ -137,7 +141,8 @@ SRC_DIR = os.path.join(ROOT_DIR, "src")
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-from api_service import app
+from api_service import app, configure_task_key_registry
+from state.task_config import TaskKeyRegistry
 from utils.logging import setup_logging, get_logger
 
 # Initialize logging
@@ -148,6 +153,7 @@ if __name__ == "__main__":
     # Prompt only in the main startup process.
     # Do NOT prompt during multiprocessing spawn imports.
     prompt_aggregator_private_key()
+    configure_task_key_registry(TaskKeyRegistry.from_environment())
 
     port = int(os.getenv("AGGREGATOR_PORT", "5002"))
     host = os.getenv("AGGREGATOR_HOST", "0.0.0.0")

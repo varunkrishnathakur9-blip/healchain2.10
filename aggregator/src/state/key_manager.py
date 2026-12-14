@@ -23,10 +23,8 @@ NON-RESPONSIBILITIES:
 - No smart contract logic
 """
 
-import os
 from typing import Optional, Dict
 
-from tinyec import registry
 from tinyec.ec import Point
 
 from crypto.ec_utils import (
@@ -38,6 +36,7 @@ from crypto.ec_utils import (
 )
 
 from utils.logging import get_logger
+from state.task_config import TaskConfiguration
 
 logger = get_logger("state.key_manager")
 
@@ -47,8 +46,11 @@ class KeyManager:
     Task-scoped cryptographic key container.
     """
 
-    def __init__(self, task_id: str):
-        self.task_id = task_id
+    def __init__(self, task_config: TaskConfiguration):
+        if not isinstance(task_config, TaskConfiguration):
+            raise TypeError("KeyManager requires an immutable TaskConfiguration")
+        self.task_config = task_config
+        self.task_id = task_config.task_id
 
         # --- Core keys ---
         self.skA: Optional[int] = None
@@ -64,39 +66,29 @@ class KeyManager:
     def load(
         self,
         backend_receiver=None,
-        aggregator_address: str = None,
         metadata: Optional[Dict] = None,
         task_public_keys: Optional[Dict] = None,
     ):
         """
-        Load all required keys from environment / secure storage.
+        Load keys from immutable task configuration and validated backend metadata.
         
         Algorithm 2.2: skFE is derived deterministically from task metadata.
-
-        REQUIRED ENV VARIABLES:
-        -----------------------
-        AGGREGATOR_SK        : int
-        AGGREGATOR_PK        : "x,y"
-        TP_PUBLIC_KEY        : "x,y"
-        FE_FUNCTION_KEY      : int (fallback only, not used if backend derivation succeeds)
 
         Parameters:
         -----------
         backend_receiver : BackendReceiver, optional
             Backend receiver instance for fetching key derivation metadata (Algorithm 2.2)
-        aggregator_address : str, optional
-            Aggregator's wallet address (for verification)
         metadata : Dict, optional
             Pre-fetched metadata to avoid redundant backend calls
         """
 
         logger.info(f"[KeyManager] Loading keys for task {self.task_id}")
 
-        # Aggregator private key
-        self.skA = self._load_int_env("AGGREGATOR_SK")
-
-        # Aggregator public key (from env, then normalized against skA in sanity checks)
-        self.pkA = self._load_point_env("AGGREGATOR_PK")
+        # Private scalar and public point were validated together before task startup.
+        self.skA = self.task_config.aggregator_private_scalar
+        self.pkA = parse_point(self.task_config.aggregator_public_key)
+        if task_public_keys is None:
+            task_public_keys = self.task_config.public_keys()
 
         # Task Publisher public key:
         # Prefer backend task-scoped key when available for strict task alignment.
@@ -109,7 +101,7 @@ class KeyManager:
             except Exception as e:
                 raise ValueError(f"Invalid tpPublicKey from backend for task {self.task_id}: {e}") from e
         else:
-            self.pkTP = self._load_point_env("TP_PUBLIC_KEY")
+            self.pkTP = parse_point(self.task_config.publisher_public_key)
 
         # Functional Encryption key (Algorithm 2.2)
         # Derive from backend metadata (deterministic)
@@ -120,19 +112,9 @@ class KeyManager:
                 
                 if metadata:
                     # Verify aggregator address matches (if provided)
-                    backend_agg = metadata.get("aggregatorAddress", "").lower()
-                    if aggregator_address:
-                        if backend_agg != aggregator_address.lower():
-                            raise ValueError(
-                                f"Aggregator address mismatch: "
-                                f"expected {aggregator_address}, got {backend_agg}"
-                            )
-                    else:
-                        # Use aggregator address from backend if not in env
-                        aggregator_address = backend_agg
-                        logger.info(
-                            f"[KeyManager] Using aggregator address from backend: {aggregator_address}"
-                        )
+                    backend_agg = str(metadata.get("aggregatorAddress", "")).lower()
+                    if backend_agg and backend_agg != self.task_config.aggregator_address.lower():
+                        raise ValueError("Aggregator address does not match task metadata")
                     
                     # Derive skFE using same method as backend (Algorithm 2.2)
                     self.skFE = self.derive_skfe_from_task(
@@ -143,23 +125,27 @@ class KeyManager:
                     logger.info(
                         f"[KeyManager] skFE derived from backend metadata "
                         f"(Algorithm 2.2): {metadata.get('minerCount', 0)} miners, "
-                        f"aggregator: {aggregator_address}"
+                        f"aggregator: {self.task_config.aggregator_address}"
                     )
                 else:
                     raise ValueError("Failed to fetch key derivation metadata")
             except Exception as e:
                 logger.warning(
                     f"[KeyManager] Failed to derive skFE from backend: {e}. "
-                    "Falling back to FE_FUNCTION_KEY environment variable."
+                    "Falling back to the startup-loaded FE key, if configured."
                 )
-                self.skFE = self._load_int_env("FE_FUNCTION_KEY")
+                if self.task_config.fe_function_key is None:
+                    raise ValueError("Metadata derivation failed and no FE fallback is configured") from e
+                self.skFE = self.task_config.fe_function_key
         else:
-            # Fallback: use environment variable (for development/testing)
+            # Fallback: preserve the configured development/testing scalar.
             logger.warning(
-                "[KeyManager] Using FE_FUNCTION_KEY from env (not Algorithm 2.2 compliant). "
+                "[KeyManager] Using configured FE fallback (not Algorithm 2.2 compliant). "
                 "Provide backend_receiver for proper key derivation."
             )
-            self.skFE = self._load_int_env("FE_FUNCTION_KEY")
+            if self.task_config.fe_function_key is None:
+                raise EnvironmentError("FE_FUNCTION_KEY fallback is not configured")
+            self.skFE = self.task_config.fe_function_key
 
         self._sanity_check(task_public_keys=task_public_keys)
 
@@ -179,39 +165,6 @@ class KeyManager:
         return parse_hex_point(hex_point)
 
     # ------------------------------------------------------------------
-    # Internal Loaders
-    # ------------------------------------------------------------------
-
-    def _load_int_env(self, name: str) -> int:
-        val = os.getenv(name)
-        if val is None:
-            raise EnvironmentError(f"Missing environment variable: {name}")
-        try:
-            token = val.strip()
-            # Support both decimal and 0x-prefixed hex values.
-            return int(token, 0)
-        except ValueError as e:
-            raise ValueError(f"Invalid integer/hex scalar for {name}") from e
-
-    def _load_point_env(self, name: str) -> Point:
-        val = os.getenv(name)
-        if val is None:
-            raise EnvironmentError(f"Missing environment variable: {name}")
-        try:
-            pt = parse_point(val)
-            # Explicitly validate point is on curve (parse_point already does this, but double-check)
-            if not curve.on_curve(pt.x, pt.y):
-                raise ValueError(
-                    f"Point from {name} is not on secp256r1 curve. "
-                    f"Please generate new keys using: python scripts/generate_keys.py"
-                )
-            return pt
-        except ValueError as e:
-            # Re-raise with more context
-            raise ValueError(f"Invalid EC point for {name}: {e}") from e
-        except Exception as e:
-            raise ValueError(f"Invalid EC point for {name}: {e}") from e
-
     # ------------------------------------------------------------------
     # Sanity Checks
     # ------------------------------------------------------------------
@@ -282,7 +235,7 @@ class KeyManager:
         if skFE == 0:
             raise ValueError("Derived skFE is zero (extremely unlikely)")
         
-        logger.info(f"[KeyManager] skFE derived: {skFE} (from {len(miner_public_keys)} miners)")
+        logger.info("[KeyManager] Functional key derived from task metadata")
         return skFE
 
     def _sanity_check(self, task_public_keys: Optional[Dict] = None):
@@ -300,14 +253,14 @@ class KeyManager:
             logger.warning(
                 f"[KeyManager] Public key mismatch detected:\n"
                 f"  Derived from SK: ({derived_pkA.x}, {derived_pkA.y})\n"
-                f"  From AGGREGATOR_PK: ({self.pkA.x}, {self.pkA.y})\n"
-                f"  Auto-correcting: Using derived public key from AGGREGATOR_SK"
+                f"  From task configuration: ({self.pkA.x}, {self.pkA.y})\n"
+                "  Using the scalar-derived public key"
             )
             # Auto-correct: use the derived public key (pkA is public anyway, so deriving from skA is safe)
             self.pkA = derived_pkA
             logger.info(
                 "[KeyManager] Using derived public key. "
-                "Consider updating AGGREGATOR_PK environment variable to match: "
+                "Task public-key metadata should match this point: "
                 f"{serialize_point(derived_pkA)}"
             )
 
@@ -324,7 +277,7 @@ class KeyManager:
 
                 if derived_pkA != expected_agg_pk:
                     raise ValueError(
-                        "Aggregator key mismatch for this task: AGGREGATOR_SK does not match "
+                        "Aggregator key mismatch for this task: configured scalar does not match "
                         "task-selected aggregatorPublicKey from backend. "
                         f"derived_pkA={serialize_point(derived_pkA)} "
                         f"expected_pkA={serialize_point(expected_agg_pk)}"
@@ -351,7 +304,7 @@ class KeyManager:
         if not curve.on_curve(self.pkTP.x, self.pkTP.y):
             raise ValueError(
                 "TP public key not on curve. "
-                "Please check TP_PUBLIC_KEY environment variable."
+                "Please check the backend task public-key metadata."
             )
 
         logger.info("[KeyManager] Key sanity check passed")

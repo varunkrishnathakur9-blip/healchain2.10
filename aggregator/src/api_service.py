@@ -34,6 +34,8 @@ if SRC_DIR not in sys.path:
 
 from utils.logging import setup_logging, get_logger
 from main import HealChainAggregator
+from backend_iface.receiver import BackendReceiver
+from state.task_config import TaskKeyRegistry
 
 # Initialize logging
 setup_logging(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -45,6 +47,11 @@ CORS(app)  # Enable CORS for backend calls
 
 # Store running aggregator instances
 running_aggregators: dict[str, threading.Thread] = {}
+_running_lock = threading.RLock()
+
+# Set once during service startup. Task threads receive immutable config objects.
+_task_key_registry: TaskKeyRegistry | None = None
+_task_key_registry_lock = threading.Lock()
 
 # Store error messages for debugging
 aggregator_errors: dict[str, str] = {}
@@ -59,19 +66,43 @@ def health_check():
 @app.route("/api/public-keys", methods=["GET"])
 def get_public_keys():
     """
-    Get public keys for NDD-FE encryption.
-    Returns AGGREGATOR_PK and TP_PUBLIC_KEY from environment.
+    Get public keys for a task from its backend metadata.
     """
-    aggregator_pk = os.getenv("AGGREGATOR_PK", "")
-    tp_public_key = os.getenv("TP_PUBLIC_KEY", "")
-    
-    if not aggregator_pk or not tp_public_key:
-        logger.warning("[API] Public keys not configured in environment")
-    
+    task_id = (request.args.get("taskID") or request.args.get("task_id") or "").strip()
+    if not task_id:
+        return jsonify({"error": "taskID is required"}), 400
+    task_keys = BackendReceiver(task_id).fetch_task_public_keys()
+    if not task_keys:
+        return jsonify({"error": "Task public keys are unavailable"}), 502
     return jsonify({
-        "aggregatorPublicKey": aggregator_pk,
-        "tpPublicKey": tp_public_key
+        "aggregatorPublicKey": task_keys.get("aggregatorPublicKey", ""),
+        "tpPublicKey": task_keys.get("tpPublicKey", ""),
     })
+
+
+def configure_task_key_registry(registry: TaskKeyRegistry) -> None:
+    """Install the startup-loaded immutable credential registry."""
+    global _task_key_registry
+    if not isinstance(registry, TaskKeyRegistry):
+        raise TypeError("registry must be a TaskKeyRegistry")
+    with _task_key_registry_lock:
+        if _task_key_registry is not None:
+            raise RuntimeError("Task credential registry is already initialized")
+        _task_key_registry = registry
+
+
+def _task_configuration(task_id: str, selected_address: str):
+    registry = _task_key_registry
+    if registry is None:
+        raise RuntimeError("Aggregator task credentials were not initialized at service startup")
+    task_keys = BackendReceiver(task_id).fetch_task_public_keys()
+    if not task_keys:
+        raise RuntimeError("Could not fetch task public-key metadata from backend")
+    return registry.for_task(
+        task_id=task_id,
+        selected_address=selected_address,
+        public_keys=task_keys,
+    )
 
 
 @app.route("/api/aggregate", methods=["POST"])
@@ -109,62 +140,49 @@ def trigger_aggregate():
                 "error": "aggregatorAddress is required"
             }), 400
         
-        # Check if aggregator is already running for this task
-        if task_id in running_aggregators:
-            thread = running_aggregators[task_id]
-            if thread.is_alive():
-                return jsonify({
-                    "success": False,
-                    "error": f"Aggregator is already running for task {task_id}"
-                }), 400
+        try:
+            task_config = _task_configuration(str(task_id), str(aggregator_address))
+        except Exception as e:
+            logger.warning("[API] Task configuration validation failed: %s", e)
+            return jsonify({"success": False, "error": str(e)}), 400
         
         # Start aggregator in a separate thread
         def run_aggregator():
-            # Set environment variables in this thread
-            original_task_id = os.environ.get("TASK_ID")
-            original_agg_addr = os.environ.get("AGGREGATOR_ADDRESS")
-            
             try:
-                # Set environment variables for this task
-                os.environ["TASK_ID"] = task_id
-                if aggregator_address:
-                    os.environ["AGGREGATOR_ADDRESS"] = aggregator_address
-                
-                logger.info(f"[API] Starting aggregator for task {task_id}")
-                logger.info(f"[API] Environment: TASK_ID={task_id}, AGGREGATOR_ADDRESS={aggregator_address}")
-                
-                aggregator = HealChainAggregator(task_id)
+                logger.info("[API] Starting aggregator for task %s", task_config.task_id)
+                aggregator = HealChainAggregator(task_config)
                 logger.info(f"[API] Aggregator instance created, calling run()")
                 aggregator.run()
-                logger.info(f"[API] Aggregator completed for task {task_id}")
+                logger.info("[API] Aggregator completed for task %s", task_config.task_id)
             except Exception as e:
                 import traceback
                 error_msg = f"{str(e)}\n{traceback.format_exc()}"
-                logger.error(f"[API] Aggregator error for task {task_id}: {e}", exc_info=True)
-                logger.error(f"[API] Full traceback:\n{traceback.format_exc()}")
-                aggregator_errors[task_id] = error_msg
+                logger.error("[API] Aggregator error for task %s: %s", task_config.task_id, e)
+                with _running_lock:
+                    aggregator_errors[task_config.task_id] = error_msg
             finally:
-                # Restore original environment variables
-                if original_task_id:
-                    os.environ["TASK_ID"] = original_task_id
-                elif "TASK_ID" in os.environ:
-                    del os.environ["TASK_ID"]
-                
-                if original_agg_addr:
-                    os.environ["AGGREGATOR_ADDRESS"] = original_agg_addr
-                elif "AGGREGATOR_ADDRESS" in os.environ:
-                    del os.environ["AGGREGATOR_ADDRESS"]
-                
-                # Remove from running aggregators when done
-                if task_id in running_aggregators:
-                    del running_aggregators[task_id]
-                logger.info(f"[API] Aggregator thread finished for task {task_id}")
-        
+                with _running_lock:
+                    if running_aggregators.get(task_config.task_id) is threading.current_thread():
+                        del running_aggregators[task_config.task_id]
+                logger.info("[API] Aggregator thread finished for task %s", task_config.task_id)
+
         thread = threading.Thread(target=run_aggregator, daemon=True)
-        thread.start()
-        running_aggregators[task_id] = thread
-        
-        logger.info(f"[API] Aggregator started for task {task_id}")
+        with _running_lock:
+            if task_config.task_id in running_aggregators:
+                return jsonify({
+                    "success": False,
+                    "error": f"Aggregator is already running for task {task_config.task_id}"
+                }), 400
+            aggregator_errors.pop(task_config.task_id, None)
+            running_aggregators[task_config.task_id] = thread
+            try:
+                # Starting under the short registration lock makes reservation atomic.
+                thread.start()
+            except Exception:
+                running_aggregators.pop(task_config.task_id, None)
+                raise
+
+        logger.info("[API] Aggregator started for task %s", task_config.task_id)
         
         return jsonify({
             "success": True,
@@ -184,9 +202,11 @@ def get_status(task_id: str):
     """Get aggregator status for a task."""
     is_running = False
     thread_info = None
-    
-    if task_id in running_aggregators:
-        thread = running_aggregators[task_id]
+
+    with _running_lock:
+        thread = running_aggregators.get(task_id)
+        error = aggregator_errors.get(task_id)
+    if thread:
         is_running = thread.is_alive()
         thread_info = {
             "exists": True,
@@ -203,8 +223,8 @@ def get_status(task_id: str):
     }
     
     # Include error message if available
-    if task_id in aggregator_errors:
-        status_data["error"] = aggregator_errors[task_id]
+    if error:
+        status_data["error"] = error
     
     if is_running:
         status_data["status"] = "AGGREGATING"
@@ -217,6 +237,7 @@ def get_status(task_id: str):
 
 
 if __name__ == "__main__":
+    configure_task_key_registry(TaskKeyRegistry.from_environment())
     port = int(os.getenv("AGGREGATOR_PORT", "5002"))
     host = os.getenv("AGGREGATOR_HOST", "0.0.0.0")
     
