@@ -8,6 +8,7 @@ import authRoutes from "../src/api/authRoutes.js";
 import aggregatorRoutes from "../src/api/aggregatorRoutes.js";
 import { requireWalletAuth, buildWalletAuthMessage, hashWalletAuthNonce } from "../src/middleware/auth.js";
 import { prisma } from "../src/config/database.config.js";
+import { assertDisposableTestDatabase } from "./testDatabaseGuard.js";
 
 const app = express();
 app.use(express.json());
@@ -25,6 +26,7 @@ async function issue(wallet: Wallet, action = "task.create", resource = "task-1"
 }
 
 before(async () => {
+  assertDisposableTestDatabase();
   await prisma.walletAuthNonce.deleteMany();
 });
 

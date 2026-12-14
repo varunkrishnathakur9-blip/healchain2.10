@@ -1,12 +1,15 @@
 // src/config/env.ts
 import dotenv from "dotenv";
-import { isAddress, isHexString } from "ethers";
+import { getAddress, isHexString } from "ethers";
+import { validateBackendPublisherIdentity } from "./publisherIdentity.js";
 
 dotenv.config({
   path:
     process.env.NODE_ENV === "production"
       ? ".env.production"
-      : ".env.development",
+      : process.env.NODE_ENV === "test"
+        ? ".env.test"
+        : ".env.development",
   override: true,
 });
 
@@ -28,10 +31,11 @@ function requirePrivateKey(name: string): string {
 
 function requireAddress(name: string): string {
   const value = requireEnv(name);
-  if (!isAddress(value)) {
+  try {
+    return getAddress(value);
+  } catch {
     throw new Error(`Invalid Ethereum address for ${name}`);
   }
-  return value;
 }
 
 function optionalAddress(name: string): string | undefined {
@@ -39,11 +43,18 @@ function optionalAddress(name: string): string | undefined {
   if (!value) {
     return undefined;
   }
-  if (!isAddress(value)) {
+  try {
+    return getAddress(value);
+  } catch {
     throw new Error(`Invalid Ethereum address for ${name}`);
   }
-  return value;
 }
+
+const backendPrivateKey = requirePrivateKey("BACKEND_PRIVATE_KEY");
+const backendPublisherAddress = validateBackendPublisherIdentity(
+  backendPrivateKey,
+  requireEnv("BACKEND_PUBLISHER_ADDRESS")
+);
 
 export const env = {
   NODE_ENV: process.env.NODE_ENV ?? "development",
@@ -52,7 +63,8 @@ export const env = {
   DATABASE_URL: requireEnv("DATABASE_URL"),
   RPC_URL: requireEnv("RPC_URL"),
 
-  BACKEND_PRIVATE_KEY: requirePrivateKey("BACKEND_PRIVATE_KEY"),
+  BACKEND_PRIVATE_KEY: backendPrivateKey,
+  BACKEND_PUBLISHER_ADDRESS: backendPublisherAddress,
   ESCROW_ADDRESS: requireAddress("ESCROW_ADDRESS"),
   BLOCK_PUBLISHER_ADDRESS: optionalAddress("BLOCK_PUBLISHER_ADDRESS"),
   REWARD_CONTRACT_ADDRESS: optionalAddress("REWARD_CONTRACT_ADDRESS"),

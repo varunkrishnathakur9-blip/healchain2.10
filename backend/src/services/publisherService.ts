@@ -7,6 +7,34 @@ import {
   normalizeMinerPublicKeyIdentity,
 } from "../utils/publicKey.js";
 
+export function assertStrictM6CandidateMetadata(candidate: Record<string, unknown>): void {
+  if (
+    !candidate.candidateHash ||
+    !candidate.signatureA ||
+    !candidate.aggregatorPK ||
+    candidate.candidateTimestamp == null ||
+    !candidate.modelHash ||
+    !candidate.modelLink ||
+    typeof candidate.round !== "number" ||
+    candidate.round <= 0
+  ) {
+    throw new Error(
+      "Candidate block is incomplete for strict M6 publish (round/modelLink/hash/signature/aggregatorPK required)"
+    );
+  }
+  if (!Array.isArray(candidate.participants) || candidate.participants.length === 0) {
+    throw new Error("Candidate block participants are missing for strict M6 publish");
+  }
+  if (!Array.isArray(candidate.scoreCommits) || candidate.scoreCommits.length === 0) {
+    throw new Error("Candidate block scoreCommits are missing for strict M6 publish");
+  }
+  if (candidate.participants.length !== candidate.scoreCommits.length) {
+    throw new Error(
+      `Candidate block participants/scoreCommits mismatch (${candidate.participants.length}/${candidate.scoreCommits.length})`
+    );
+  }
+}
+
 /**
  * M6: Publish block on-chain after verification
  */
@@ -58,31 +86,7 @@ export async function publishOnChain(
   }
 
   const b = block as any;
-  if (
-    !b.candidateHash ||
-    !b.signatureA ||
-    !b.aggregatorPK ||
-    b.candidateTimestamp == null ||
-    !b.modelHash ||
-    !b.modelLink ||
-    typeof b.round !== "number" ||
-    b.round <= 0
-  ) {
-    throw new Error(
-      "Candidate block is incomplete for strict M6 publish (round/modelLink/hash/signature/aggregatorPK required)"
-    );
-  }
-  if (!Array.isArray(b.participants) || b.participants.length === 0) {
-    throw new Error("Candidate block participants are missing for strict M6 publish");
-  }
-  if (!Array.isArray(b.scoreCommits) || b.scoreCommits.length === 0) {
-    throw new Error("Candidate block scoreCommits are missing for strict M6 publish");
-  }
-  if (b.participants.length !== b.scoreCommits.length) {
-    throw new Error(
-      `Candidate block participants/scoreCommits mismatch (${b.participants.length}/${b.scoreCommits.length})`
-    );
-  }
+  assertStrictM6CandidateMetadata(b);
 
   const signatureOk = verifyCandidateBlockSignature({
     taskID,

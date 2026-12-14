@@ -23,6 +23,8 @@ import time
 from typing import Dict
 
 import requests
+from eth_account import Account
+from eth_account.messages import encode_defunct
 
 from utils.logging import get_logger
 from utils.performance_metrics import record_metric_event
@@ -150,14 +152,27 @@ class BackendSender:
 
         endpoint = f"{self.base_url}/aggregator/publish"
 
+        task_id = payload.get("task_id")
+        if not isinstance(task_id, str) or not task_id or task_id != self.task_id:
+            logger.error("[BackendSender] Refusing M6 publish with missing or mismatched task ID")
+            return False
+
+        try:
+            auth_proof = self._create_publish_auth_proof(task_id)
+        except Exception as e:
+            # Never retry publication without authentication or log proof material.
+            logger.error(f"[BackendSender] Could not create M6 wallet authentication proof: {e}")
+            return False
+
         # Normalize fields for backend
         normalized_payload = {
-            "taskID": payload.get("task_id"),
+            "taskID": task_id,
             "modelHash": payload.get("model_hash"),
             "accuracy": int(payload.get("accuracy", 0) * 1000000),
             "miners": payload.get("participants", []),
             "scoreCommits": payload.get("score_commits", []),
-            "verification": payload.get("verification")
+            "verification": payload.get("verification"),
+            **auth_proof,
         }
 
         try:
@@ -205,6 +220,68 @@ class BackendSender:
             )
             logger.error(f"[BackendSender] Error publishing payload: {e}")
             return False
+
+    def _create_publish_auth_proof(self, task_id: str) -> Dict[str, str]:
+        """Obtain and EIP-191 sign a one-time proof as this task's aggregator wallet."""
+        raw_key = os.getenv("AGGREGATOR_SK", "").strip()
+        if not raw_key:
+            raise ValueError("AGGREGATOR_SK is not configured")
+
+        try:
+            scalar = int(raw_key, 0)
+            private_key = scalar.to_bytes(32, byteorder="big")
+            account = Account.from_key(private_key)
+        except Exception as exc:
+            raise ValueError("AGGREGATOR_SK is not a valid wallet signing key") from exc
+
+        address = account.address
+        configured_address = os.getenv("AGGREGATOR_ADDRESS", "").strip()
+        if configured_address and configured_address.lower() != address.lower():
+            raise ValueError("AGGREGATOR_SK does not match configured AGGREGATOR_ADDRESS")
+
+        response = requests.post(
+            f"{self.base_url}/auth/nonce",
+            json={
+                "address": address,
+                "action": "aggregator.publish",
+                "resource": task_id,
+            },
+            timeout=self._http_timeout,
+        )
+        if response.status_code != 201:
+            raise RuntimeError(
+                f"Wallet nonce issuance failed (status={response.status_code})"
+            )
+
+        try:
+            message = response.json().get("message")
+        except Exception as exc:
+            raise RuntimeError("Wallet nonce response was not valid JSON") from exc
+        if not isinstance(message, str):
+            raise RuntimeError("Wallet nonce response did not contain a message")
+
+        expected_prefix = (
+            "HealChain Authentication\n"
+            f"Address: {address.lower()}\n"
+            "Action: aggregator.publish\n"
+            f"Resource: {task_id}\n"
+            "Nonce: "
+        )
+        if not message.startswith(expected_prefix):
+            raise RuntimeError("Wallet nonce message has an unexpected scope or address")
+        nonce = message[len(expected_prefix):]
+        if len(nonce) != 64 or any(ch not in "0123456789abcdefABCDEF" for ch in nonce):
+            raise RuntimeError("Wallet nonce message has an invalid nonce")
+
+        try:
+            signature = Account.sign_message(
+                encode_defunct(text=message), private_key=private_key
+            ).signature.hex()
+            if not signature.startswith("0x"):
+                signature = f"0x{signature}"
+        except Exception as exc:
+            raise RuntimeError("Unable to sign M6 wallet authentication message") from exc
+        return {"address": address, "message": message, "signature": signature}
 
     def reset_round(self, model_link: str | None = None) -> bool:
         """

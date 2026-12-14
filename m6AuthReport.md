@@ -1,74 +1,81 @@
 # HealChain M6 Automated Publication Authentication Report
 
-## Status
+## Result
 
-**BLOCKED before implementation.** No application code, configuration, tests, schema, migrations, deployment artifacts, or audit reports were modified. The requested secure repair cannot be implemented without resolving which identity the M6 request is supposed to authenticate and how that identity is made available to the automated caller.
+**Implemented and verified with isolated integration tests; not verified against a live chain.** The aggregator now requests and signs the existing action/resource-scoped nonce as its selected wallet. The backend route retains selected-aggregator authorization and the existing nonce middleware. Backend startup now fails closed unless the address derived from `BACKEND_PRIVATE_KEY` matches the independently configured `BACKEND_PUBLISHER_ADDRESS`.
 
-## Root cause and current flow
+No smart contracts, FL-client code, crypto construction, miner signature format, gradient serialization, commit-reveal behavior, database schema, or migrations were changed. No live chain or production database was accessed. M6 route tests mock `publishOnChain`, so they establish authenticated routing and gating, not an on-chain publication.
 
-`aggregator/src/backend_iface/sender.py::BackendSender.publish_payload()` posts the existing publication metadata to `/aggregator/publish`, but does not send `address`, `message`, or `signature`.
+## Before and after
 
-`backend/src/api/aggregatorRoutes.ts` requires all three fields and then runs `requireWalletAuth("aggregator.publish")`. The middleware obtains the request address from `address` (or `publisher`), verifies an EIP-191 signature against the message, and checks that the nonce exists, is unexpired, unused, and matches the normalized address, action, and route resource (`taskID`). A database conditional update consumes it once. Thus the automated sender is rejected before `publishOnChain()`.
+Before, `BackendSender.publish_payload()` posted publication metadata only. `/aggregator/publish` required `address`, `message`, and `signature`; the request failed before the service call.
 
-The existing frontend publication path in `frontend/src/app/tasks/[id]/page.tsx` calls `createAuthProof(address, "aggregator.publish", task.taskID)`, which requests a nonce through `frontend/src/hooks/useWallet.ts` and signs the returned message with the connected wallet. The publication route additionally requires that authenticated address to equal `task.aggregatorAddress` (the selected aggregator). `backend/src/services/publisherService.ts::publishOnChain()` then submits the transaction through the backend's configured blockchain signer.
+Now, for the exact payload task ID, the sender:
 
-The identities and roles found in source are:
+1. Requires `task_id` to match the sender's task ID.
+2. Loads `AGGREGATOR_SK`, derives the selected Ethereum wallet address using `eth-account`, and checks it against `AGGREGATOR_ADDRESS` when that task-scoped value is configured.
+3. Requests `POST /auth/nonce` with that address, action `aggregator.publish`, and resource equal to the task ID.
+4. Validates the returned message's exact address, action, resource, and 32-byte nonce format.
+5. Signs the exact server message with `eth-account` `encode_defunct` / `Account.sign_message`, which uses the EIP-191 personal-sign prefix expected by backend `ethers.verifyMessage`.
+6. Sends `address`, `message`, and `signature` alongside the unchanged existing publication metadata. A nonce or signing failure stops the request; the sender has no unauthenticated fallback.
 
-- **Contract owner/deployer:** administers the `BlockPublisher` publisher allowlist.
-- **Authorized backend publisher:** deployment scripts use `BACKEND_PUBLISHER_ADDRESS`; backend contract adapters transact using `BACKEND_PRIVATE_KEY`. The backend config does not derive and compare these values in source inspected for this task.
-- **Selected aggregator:** task metadata's `aggregatorAddress`; the existing `/aggregator/publish` route requires this identity to authenticate.
-- **Aggregator signing material:** `AGGREGATOR_SK` is loaded as the aggregator cryptographic scalar. `aggregator/scripts/derive_address.py` can derive an Ethereum address from it, but source does not establish that this is the configured backend publisher identity or that it is authorized as the backend transaction signer. No actual secret or environment value was read.
+The backend continues to use its existing 32-byte random nonce, five-minute expiry, normalized wallet/action/resource association, EIP-191 verification, and conditional single-use database consumption. The route requires the authenticated wallet to equal the task's selected `aggregatorAddress`, checks task existence and publishable status, then invokes `publishOnChain(taskID)`. Existing candidate metadata and chain checks remain in `publisherService.ts`; focused validation tests cover its existing required-field/count checks.
 
-## Exact mismatch
+The backend transaction signer remains the `Wallet(env.BACKEND_PRIVATE_KEY, provider)` used by contract adapters. `backend/src/config/env.ts` now requires `BACKEND_PUBLISHER_ADDRESS`, derives the configured key's EVM address with ethers, normalizes both addresses, rejects invalid/zero/mismatched addresses, and fails during backend configuration loading without logging the key. This validates configured signer identity; it does not query the deployed contract to prove that the address currently has the publisher role.
 
-There are two mismatches to resolve, not only missing request fields:
+## Identity separation and required configuration
 
-1. The automated sender provides no wallet-auth proof, so middleware rejects the call.
-2. The existing route's wallet identity is the selected aggregator, while the task requirement says the authenticated identity must be the configured and authorized **backend publisher**. Those may be distinct addresses. Replacing one with the other would also conflict with the existing frontend flow and the route's selected-aggregator check unless deployment guarantees and verifies identity equality.
+- Contract owner/deployer administers the on-chain publisher allowlist.
+- The selected aggregator signs the HTTP request for its assigned task.
+- The backend independently signs/submits the EVM transaction.
+- The authenticated aggregator is intentionally **not** compared with `BACKEND_PUBLISHER_ADDRESS`; it is checked against the selected task aggregator as approved.
 
-The aggregator code has a private scalar, but it is the aggregator identity. No safe code path was found that gives the aggregator access to the backend publisher's signing key or to a narrowly scoped remote signing capability. Copying `BACKEND_PRIVATE_KEY` into the aggregator would collapse the service/key boundary and was not treated as an acceptable repair.
-
-## Minimum decision needed
-
-Choose one identity model before implementation:
-
-1. **Selected-aggregator authentication:** keep the current route and frontend behavior; permit the aggregator to sign the action/resource nonce using its own wallet identity. Clarify whether the requirement that the request wallet equal the backend publisher is to be revised. The backend remains the on-chain transaction signer. This preserves the current route identity, but does not satisfy the stated backend-publisher identity requirement.
-2. **Backend-publisher authentication:** define a backend-owned signing/orchestration boundary that can authorize the exact task publication without exposing `BACKEND_PRIVATE_KEY` to the aggregator. Specify how the selected aggregator is authorized to request that action, and how the existing frontend flow remains supported. This changes the current identity/authentication boundary and needs explicit approval before code changes.
-
-No identity equality between selected aggregator and backend publisher was established from source or runtime configuration. Do not assume it, infer it from `AGGREGATOR_SK`, or silently change the route's security check.
-
-## Files inspected
-
-- `AGENTS.md` (read completely)
-- `aggregator/src/backend_iface/sender.py`
-- `backend/src/api/aggregatorRoutes.ts`
-- `backend/src/middleware/auth.ts`
-- `backend/src/api/authRoutes.ts`
-- `backend/src/services/publisherService.ts`
-- `backend/src/config/env.ts`
-- `backend/src/config/blockchain.config.ts`
-- `backend/src/contracts/blockPublisher.ts`
-- `backend/test/walletAuthReplay.test.ts`
-- `frontend/src/hooks/useWallet.ts`
-- `frontend/src/app/tasks/[id]/page.tsx`
-- `frontend/src/lib/api.ts`
-- `aggregator/src/state/key_manager.py`
-- `aggregator/scripts/derive_address.py`
-- `aggregator/scripts/start_api_service.py`
-- Deployment scripts referencing `BACKEND_PUBLISHER_ADDRESS`
-
-## Tests and verification
-
-No tests were run because implementation stopped at the identity-model conflict. The existing wallet replay test source was inspected, including nonce replay/concurrency coverage and an actual `/aggregator/submit-update` case; it does not exercise automated M6 publication. No live database, service, or chain was accessed. No typecheck, lint, or aggregator test command was run.
-
-## Remaining concerns
-
-- The backend configuration uses `BACKEND_PRIVATE_KEY` for blockchain transactions, while deployment scripts separately accept `BACKEND_PUBLISHER_ADDRESS`; no source-level equality check was found in the inspected backend config.
-- The wallet proof binds wallet, action, resource, and nonce, but not the complete publication request body. This limitation predates this task and was not changed.
-- Existing nonce semantics should remain unchanged: 32-byte random nonce, five-minute expiry, address/action/resource association, EIP-191 signature verification, and atomic single-use consumption.
-- M6 is **not verified** for the automated aggregator path. The frontend path has nonce proof construction in source, but no publication integration test or live-chain verification was performed here.
+Set `BACKEND_PUBLISHER_ADDRESS` in the backend environment to the address derived from the existing `BACKEND_PRIVATE_KEY`, and ensure the deployment's `BlockPublisher` owner has separately authorized that publisher. Do not transfer ownership or put the backend key in the aggregator. Aggregator runtime requires `eth-account>=0.13.7` (added to `aggregator/requirements.txt`), `AGGREGATOR_SK`, and task-specific `AGGREGATOR_ADDRESS` synchronization. The same numeric `AGGREGATOR_SK` is used by existing code as the P-256 aggregator scalar and, under the approved design, as an Ethereum secp256k1 wallet scalar. This existing cross-curve key reuse is a security limitation; no separate wallet key model was introduced here. Existing generated P-256 scalars are not explicitly constrained to the secp256k1 order, so `Account.from_key` safely rejects an out-of-range value and the automated publication fails closed.
 
 ## Files changed
 
-- Added this report only: `m6AuthReport.md`.
-- No production or test files changed.
+- `aggregator/src/backend_iface/sender.py` - task-scoped nonce acquisition and EIP-191 signing.
+- `aggregator/requirements.txt` - declare `eth-account`.
+- `aggregator/tests/test_backend_sender_auth.py` - sender success/failure and signature checks.
+- `backend/src/api/aggregatorRoutes.ts` - testable M6 router factory, task/status guard; production route still uses the same wallet-auth and selected-aggregator checks.
+- `backend/src/config/publisherIdentity.ts` - safe backend signer/address equality validation.
+- `backend/src/config/env.ts` - fail-closed required publisher address validation and test env-file selection.
+- `backend/src/services/publisherService.ts` - extracted unchanged candidate completeness checks for focused regression testing.
+- `backend/test/m6PublicationAuth.test.ts` - authenticated route tests using disposable PostgreSQL and a mocked chain service.
+- `backend/test/publisherIdentity.test.ts` - signer match/mismatch and invalid configuration tests.
+- `backend/test/publisherServiceValidation.test.ts` - candidate metadata completeness/count checks.
+- `backend/test/testDatabaseGuard.ts` - prevents wallet DB tests from running unless pointed to a local disposable database whose name is test/disposable/M6 scoped.
+- `backend/test/walletAuthReplay.test.ts` - applies the same disposable database guard to existing tests.
+- This report.
+
+No audit report or earlier T1-T4A evidence was changed. The sender tests appended nine synthetic metric events; those exact rows were removed, and the metrics file bytes were confirmed equal to the pre-test tracked content.
+
+## Tests executed
+
+All database-backed backend tests below used a newly initialized temporary PostgreSQL 18 cluster on `127.0.0.1:55432`, database `healchain_m6_auth_test`, with synthetic test signer values. `prisma db push --skip-generate` created only the schema in that disposable database. No migration or existing database was used.
+
+| Command / check | Result |
+| --- | --- |
+| `C:\Python314\python.exe -m pytest -q tests/test_backend_sender_auth.py` (from `aggregator/`) | **5 passed.** Tests nonce request fields, exact message signing, authenticated publication body, nonce failure, wrong scope/address, task mismatch, invalid key, and no unauthenticated retry. |
+| Synthetic Python `eth-account` signature verified using backend Node `ethers.verifyMessage` | **PASS.** Confirms EIP-191 interoperability across the actual library pair. |
+| `node --import tsx --test test/m6PublicationAuth.test.ts test/publisherIdentity.test.ts test/publisherServiceValidation.test.ts test/walletAuthReplay.test.ts test/submissionSecurity.test.ts` (from `backend/`) | **28 passed, 0 failed.** Includes 6 M6 route cases, 3 publisher identity cases, 3 candidate validation cases, 6 nonce replay cases, and 10 existing submission security cases. Actual PostgreSQL nonce persistence/atomic consumption used; chain publication service was mocked. |
+| `npx.cmd tsc --noEmit` (from `backend/`) | **Passed.** |
+| `npm.cmd run build` (from `backend/`) | **Could not complete:** TypeScript reported `TS5033`/`EPERM` writing existing `backend/dist/contracts/*.js` files. The no-emit typecheck passed. |
+| `npm.cmd run lint` (from `backend/`) | **Unavailable:** `backend/package.json` has no `lint` script. |
+| `C:\Python314\python.exe -m pytest -q` (from `aggregator/`) | **50 passed, 1 failed.** Existing `scripts/test_crypto.py::test_ndd_fe_pipeline` fails at `aggregator/src/crypto/ndd_fe.py:108` with `ValueError: Invalid ciphertext format`; it is unrelated to sender auth. Four `PytestReturnNotNoneWarning` warnings came from `simple_test.py`. |
+| `git diff --check` | **Passed.** |
+
+No frontend browser test, live backend-to-aggregator process test, live blockchain transaction, deployment, or deployed publisher-role readback was performed. The frontend publication source still obtains proof using `createAuthProof(address, "aggregator.publish", task.taskID)` and sends the same three fields; backend route tests exercise that same proof format.
+
+## Remaining limitations
+
+- The M6 route proof binds wallet, action, task resource and nonce, but not every publication body field. Existing candidate signature/database validation remains the source of publication metadata integrity; this task did not change wallet-auth semantics.
+- `AGGREGATOR_SK` is reused across P-256 and secp256k1 by the approved implementation. A future distinct EVM signing key would require a separate architectural/security decision and configuration.
+- `BACKEND_PUBLISHER_ADDRESS` must be added to each backend environment and match the backend private-key-derived address. The backend does not verify on-chain allowlist membership at startup; confirm it during deployment verification.
+- `AGGREGATOR_ADDRESS` is process environment state synchronized per task in existing code. The sender checks it if present, while the backend's task-specific selected-aggregator comparison remains authoritative. Existing multi-task process-wide environment race concerns still apply.
+- Backend TypeScript build output could not be written due to filesystem `EPERM`; `tsc --noEmit` succeeded. No lint script exists.
+- Full aggregator regression retains one unrelated dense-pipeline fixture failure; this work does not assert dense aggregation correctness.
+
+## Verification level
+
+**Source-level: verified. Isolated integration-test level: verified for nonce issuance, Python-to-ethers EIP-191 signature compatibility, selected-aggregator route authorization, nonce replay/concurrency controls, backend signer identity configuration, and existing candidate metadata guards. Live-chain M6: not verified.**

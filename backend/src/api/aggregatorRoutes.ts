@@ -129,52 +129,70 @@ router.post(
 );
 
 /**
- * M6: Aggregator publishes block on-chain
+ * M6 publication route factory lets tests replace only the chain service while
+ * keeping the production wallet-auth and selected-aggregator checks intact.
  */
-router.post(
-  "/publish",
-  requireFields(["taskID", "address", "message", "signature"]),
-  requireWalletAuth("aggregator.publish"),
-  async (req, res, next) => {
-    try {
-      const { taskID } = req.body;
-      const authenticatedAddress = ((req as any).walletAddress || "").toLowerCase();
-      const { prisma } = await import("../config/database.config.js");
+export function createM6PublicationRouter(
+  publishTask: typeof publishOnChain = publishOnChain
+) {
+  const publicationRouter = Router();
+  publicationRouter.post(
+    "/",
+    requireFields(["taskID", "address", "message", "signature"]),
+    requireWalletAuth("aggregator.publish"),
+    async (req, res, next) => {
+      try {
+        const { taskID } = req.body;
+        if (typeof taskID !== "string" || taskID.length === 0) {
+          return res.status(400).json({ error: "taskID must be a non-empty string" });
+        }
+        const authenticatedAddress = ((req as any).walletAddress || "").toLowerCase();
+        const { prisma } = await import("../config/database.config.js");
 
-      const task = await prisma.task.findUnique({
-        where: { taskID },
-        select: { publisher: true, aggregatorAddress: true }
-      });
-
-      if (!task) {
-        return res.status(404).json({ error: "Task not found" });
-      }
-
-      if (!task.aggregatorAddress) {
-        return res.status(400).json({
-          error: "Task has no selected aggregator yet",
-          taskID
+        const task = await prisma.task.findUnique({
+          where: { taskID },
+          select: { publisher: true, aggregatorAddress: true, status: true },
         });
+
+        if (!task) {
+          return res.status(404).json({ error: "Task not found" });
+        }
+
+        if (!task.aggregatorAddress) {
+          return res.status(400).json({
+            error: "Task has no selected aggregator yet",
+            taskID,
+          });
+        }
+
+        if ((task.aggregatorAddress || "").toLowerCase() !== authenticatedAddress) {
+          return res.status(403).json({
+            error: "Unauthorized: only selected aggregator can publish block (strict M6)",
+            taskID,
+            aggregator: task.aggregatorAddress,
+            publisher: task.publisher,
+            caller: authenticatedAddress,
+          });
+        }
+
+        if (!["AGGREGATING", "VERIFIED", "REVEAL_OPEN"].includes(String(task.status))) {
+          return res.status(409).json({
+            error: "Task is not eligible for publication",
+            taskID,
+          });
+        }
+
+        const txHash = await publishTask(taskID);
+        res.json({ txHash });
+      } catch (err) {
+        next(err);
       }
-
-      if ((task.aggregatorAddress || "").toLowerCase() !== authenticatedAddress) {
-        return res.status(403).json({
-          error: "Unauthorized: only selected aggregator can publish block (strict M6)",
-          taskID,
-          aggregator: task.aggregatorAddress,
-          publisher: task.publisher,
-          caller: authenticatedAddress
-        });
-      }
-
-      const txHash = await publishOnChain(taskID);
-
-      res.json({ txHash });
-    } catch (err) {
-      next(err);
     }
-  }
-);
+  );
+  return publicationRouter;
+}
+
+router.use("/publish", createM6PublicationRouter());
 
 /**
  * M2: Fetch delivered skFE key for aggregator
