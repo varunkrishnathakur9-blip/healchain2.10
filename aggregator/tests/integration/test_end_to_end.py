@@ -73,10 +73,22 @@ class MockKeyManager:
 def encrypt_synthetic(delta, pkA):
     base_mask = point_mul(G, 1)
     ciphertext = []
-    for v in delta:
-        Ui = base_mask if v == 0 else point_add(base_mask, point_mul(pkA, v))
+    indices = []
+    for idx, value in enumerate(delta):
+        if value == 0:
+            continue
+        Ui = point_add(base_mask, point_mul(pkA, value))
+        indices.append(idx)
         ciphertext.append(serialize_hex_point(Ui))
-    return ciphertext
+    return {
+        "format": "sparse",
+        "protocol_version": "nddfe_sparse_v1",
+        "ctr": 1,
+        "total_size": len(delta),
+        "nonzero_indices": indices,
+        "base_mask": serialize_hex_point(base_mask),
+        "ciphertext": ciphertext,
+    }
 
 
 # -------------------------------------------------------------------
@@ -110,7 +122,7 @@ def test_end_to_end_aggregator_pipeline(tmp_path):
     for i, vec in enumerate(miner_updates):
         submissions.append({
             "miner_pk": f"miner{i}",
-            "ciphertext": encrypt_synthetic(vec, keys.pkA),
+            **encrypt_synthetic(vec, keys.pkA),
             "score_commit": f"commit{i}",
         })
 

@@ -7,7 +7,11 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(ROOT_DIR, "src")
 sys.path.insert(0, SRC_DIR)
 
-from aggregation.collector import collect_and_validate_submissions, _validate_submission_structure
+from aggregation.collector import (
+    collect_and_validate_submissions,
+    _normalize_submission,
+    _validate_submission_structure,
+)
 from aggregation import aggregator as aggregation_module
 from config.curve import G, P
 from crypto.ec_utils import parse_point, parse_hex_point as parse_ec_hex_point, point_add, point_mul, serialize_hex_point
@@ -99,6 +103,83 @@ def test_collector_does_not_return_invalid_submission_to_aggregation():
             submissions=[_raw_sparse_submission(ciphertext=OFF_CURVE_POINT)],
             task_id="INPUT-VALIDATION-TEST",
             min_participants=1,
+        )
+
+
+@pytest.mark.parametrize(
+    "submission",
+    [
+        {"taskID": "INPUT-VALIDATION-TEST", "ciphertext": [VALID_POINT]},
+        {"taskID": "INPUT-VALIDATION-TEST", "format": "dense", "ciphertext": [VALID_POINT]},
+        {"taskID": "INPUT-VALIDATION-TEST", "format": "future-v9", "ciphertext": [VALID_POINT]},
+    ],
+)
+def test_collector_rejects_dense_missing_and_unknown_formats(submission):
+    with pytest.raises(ValueError, match="explicitly identify|only explicit sparse"):
+        _normalize_submission(submission)
+
+
+def test_collector_rejects_mixed_sparse_and_dense_batch_before_filtering():
+    with pytest.raises(ValueError, match="Mixed or unsupported"):
+        collect_and_validate_submissions(
+            submissions=[
+                _raw_sparse_submission(),
+                {
+                    "taskID": "INPUT-VALIDATION-TEST",
+                    "format": "dense",
+                    "ciphertext": [VALID_POINT],
+                },
+            ],
+            task_id="INPUT-VALIDATION-TEST",
+            min_participants=1,
+        )
+
+
+def test_collector_rejects_malformed_explicit_sparse_structure():
+    malformed = _raw_sparse_submission()
+    malformed["ciphertext"]["nonzeroIndices"] = [0, 0]
+    with pytest.raises(RuntimeError, match="Insufficient valid submissions"):
+        collect_and_validate_submissions(
+            submissions=[malformed],
+            task_id="INPUT-VALIDATION-TEST",
+            min_participants=1,
+        )
+
+
+@pytest.mark.parametrize(
+    "format_value",
+    [None, "dense", "unknown-v2"],
+)
+def test_secure_aggregate_rejects_non_sparse_before_crypto_dispatch(format_value, monkeypatch):
+    dense_called = False
+
+    def forbidden_dense(*args, **kwargs):
+        nonlocal dense_called
+        dense_called = True
+        raise AssertionError("Dense aggregation must not be called")
+
+    monkeypatch.setattr(aggregation_module, "_secure_aggregate_dense", forbidden_dense)
+    submission = {"ciphertext": [VALID_POINT]}
+    if format_value is not None:
+        submission["format"] = format_value
+    with pytest.raises(ValueError, match="explicitly tagged sparse"):
+        aggregation_module.secure_aggregate(
+            submissions=[submission], skFE=1, skA=7, pkTP=G, weights=[1]
+        )
+    assert not dense_called
+
+
+def test_secure_aggregate_rejects_mixed_formats_before_crypto_dispatch():
+    with pytest.raises(ValueError, match="explicitly tagged sparse"):
+        aggregation_module.secure_aggregate(
+            submissions=[
+                _normalized_sparse_submission(),
+                {"format": "dense", "ciphertext": [VALID_POINT]},
+            ],
+            skFE=1,
+            skA=7,
+            pkTP=G,
+            weights=[1, 1],
         )
 
 

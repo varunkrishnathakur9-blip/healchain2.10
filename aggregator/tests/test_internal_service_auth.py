@@ -129,6 +129,7 @@ def test_backend_receiver_authenticates_each_submission_read_with_task_scoped_wa
     ]
     for _url, headers in read_requests:
         message = base64.urlsafe_b64decode(headers["X-Wallet-Message-Base64"] + "==").decode()
+        assert headers["X-Wallet-Signature"].startswith("0x")
         recovered = Account.recover_message(encode_defunct(text=message), signature=headers["X-Wallet-Signature"])
         assert recovered.lower() == account.address.lower()
         assert headers["X-Wallet-Address"].lower() == account.address.lower()

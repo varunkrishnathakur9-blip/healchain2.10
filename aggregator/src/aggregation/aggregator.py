@@ -86,6 +86,9 @@ def secure_aggregate(
     if len(submissions) > MAX_MINERS:
         raise ValueError(f"Too many submissions: {len(submissions)} > {MAX_MINERS}")
 
+    if any(not isinstance(sub, dict) or sub.get("format") != "sparse" for sub in submissions):
+        raise ValueError("Only explicitly tagged sparse submissions are supported")
+
     active_weights = _validate_aggregation_weights(weights, len(submissions))
     normalization_factor = sum(active_weights)
 
@@ -94,29 +97,12 @@ def secure_aggregate(
         f"(normalization_weight_sum={normalization_factor})"
     )
 
-    formats = {sub.get("format", "dense") for sub in submissions}
-    if len(formats) != 1:
-        raise ValueError(f"Mixed submission formats are not allowed: {formats}")
-    submission_format = formats.pop()
-
-    if submission_format == "sparse":
-        aggregate_update = _secure_aggregate_sparse(
-            submissions=submissions,
-            skA=skA,
-            weights=active_weights,
-            task_id=task_id,
-        )
-    elif submission_format == "dense":
-        aggregate_update = _secure_aggregate_dense(
-            submissions=submissions,
-            skFE=skFE,
-            skA=skA,
-            pkTP=pkTP,
-            weights=active_weights,
-            task_id=task_id,
-        )
-    else:
-        raise ValueError(f"Unsupported submission format: {submission_format}")
+    aggregate_update = _secure_aggregate_sparse(
+        submissions=submissions,
+        skA=skA,
+        weights=active_weights,
+        task_id=task_id,
+    )
 
     # Validate final aggregate dimensions
     if len(aggregate_update) > MAX_MODEL_DIMENSION:

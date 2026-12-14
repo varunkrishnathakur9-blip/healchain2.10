@@ -31,14 +31,26 @@ from state.key_manager import KeyManager
 
 def _encrypt_synthetic(delta, pkA):
     """
-    Deterministic miner-side encryption with r_i = 1.
+    Deterministic miner-side sparse encryption fixture with r_i = 1.
     """
     base_mask = point_mul(G, 1)
     ciphertext = []
-    for v in delta:
-        Ui = base_mask if v == 0 else point_add(base_mask, point_mul(pkA, v))
+    indices = []
+    for idx, value in enumerate(delta):
+        if value == 0:
+            continue
+        Ui = point_add(base_mask, point_mul(pkA, value))
+        indices.append(idx)
         ciphertext.append(serialize_hex_point(Ui))
-    return ciphertext
+    return {
+        "format": "sparse",
+        "protocol_version": "nddfe_sparse_v1",
+        "ctr": 1,
+        "total_size": len(delta),
+        "nonzero_indices": indices,
+        "base_mask": serialize_hex_point(base_mask),
+        "ciphertext": ciphertext,
+    }
 
 
 class _MockKeyManager:
@@ -91,7 +103,7 @@ def test_secure_aggregation_pipeline():
     for i, vec in enumerate(miner_updates):
         submissions.append({
             "miner_pk": f"miner{i}",
-            "ciphertext": _encrypt_synthetic(vec, pkA),
+            **_encrypt_synthetic(vec, pkA),
             "score_commit": f"commit{i}",
         })
 
@@ -133,7 +145,7 @@ def test_secure_aggregation_normalizes_non_uniform_weights():
     submissions = [
         {
             "miner_pk": f"miner{i}",
-            "ciphertext": _encrypt_synthetic(vec, pkA),
+            **_encrypt_synthetic(vec, pkA),
             "score_commit": f"commit{i}",
         }
         for i, vec in enumerate(miner_updates)

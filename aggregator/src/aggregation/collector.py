@@ -83,6 +83,12 @@ def collect_and_validate_submissions(
         f"[M4] Validating {len(submissions)} miner submissions"
     )
 
+    declared_formats = [_declared_submission_format(sub) for sub in submissions]
+    if any(value != "sparse" for value in declared_formats):
+        if len(set(declared_formats)) > 1:
+            raise ValueError("Mixed or unsupported submission formats; only sparse is supported")
+        raise ValueError("Every submission must explicitly identify sparse format")
+
     valid: List[Dict] = []
     seen_identities = set()
 
@@ -125,6 +131,25 @@ def collect_and_validate_submissions(
     return valid
 
 
+def _declared_submission_format(sub: object) -> object:
+    """Return an explicitly supplied outer or nested ciphertext format tag."""
+    if not isinstance(sub, dict):
+        return None
+    outer_format = sub.get("format")
+    raw_cipher = sub.get("ciphertext")
+    payload_format = raw_cipher.get("format") if isinstance(raw_cipher, dict) else None
+    if isinstance(raw_cipher, str):
+        try:
+            parsed = json.loads(raw_cipher)
+        except Exception:
+            parsed = None
+        if isinstance(parsed, dict):
+            payload_format = parsed.get("format")
+    if outer_format is not None and payload_format is not None and outer_format != payload_format:
+        return "conflicting"
+    return outer_format if outer_format is not None else payload_format
+
+
 # -------------------------------------------------------------------
 # Normalization Helper
 # -------------------------------------------------------------------
@@ -152,50 +177,50 @@ def _normalize_submission(sub: Dict) -> Dict:
     normalized["signed_message"] = sub.get("message")
     normalized["signed_ciphertext_concat"] = sub.get("ciphertext_concat")
     
-    # Handle ciphertext format (sparse or dense)
+    # Sparse format must be explicitly identified at the outer submission or
+    # ciphertext-payload level. Missing and legacy dense tags are rejected.
     raw_cipher = sub.get("ciphertext")
-    sparse_format = sub.get("format") == "sparse"
-    if not sparse_format and isinstance(raw_cipher, dict):
-        sparse_format = raw_cipher.get("format") == "sparse"
-    if not sparse_format and isinstance(raw_cipher, str):
+    outer_format = sub.get("format")
+    payload_format = raw_cipher.get("format") if isinstance(raw_cipher, dict) else None
+    if isinstance(raw_cipher, str):
         try:
             parsed_cipher = json.loads(raw_cipher)
         except Exception:
             parsed_cipher = None
         if isinstance(parsed_cipher, dict):
-            sparse_format = parsed_cipher.get("format") == "sparse"
-    if sparse_format:
-        # Sparse format: keep sparse representation end-to-end.
-        # Do NOT reconstruct dense ciphertext: it is both expensive and incorrect without
-        # per-miner base masks.
-        sparse_payload = _extract_sparse_payload(sub)
-        total_size = sparse_payload["total_size"]
-        nonzero_indices = sparse_payload["nonzero_indices"]
-        ciphertext_sparse = sparse_payload["ciphertext"]
-        base_mask = sparse_payload["base_mask"]
-        ctr = sparse_payload["ctr"]
-        protocol_version = sparse_payload["protocol_version"]
+            payload_format = parsed_cipher.get("format")
+    if outer_format is not None and outer_format != "sparse":
+        raise ValueError("Unsupported submission format; only explicit sparse format is accepted")
+    if payload_format is not None and payload_format != "sparse":
+        raise ValueError("Unsupported ciphertext format; only explicit sparse format is accepted")
+    if outer_format != "sparse" and payload_format != "sparse":
+        raise ValueError("Submission must explicitly identify sparse format")
 
-        # Keep the exact sparse concatenation that miners sign over.
-        if not normalized.get("signed_ciphertext_concat"):
-            normalized["signed_ciphertext_concat"] = sparse_payload["ciphertext_canonical"]
+    # Keep sparse representation end-to-end. Do not reconstruct a dense vector.
+    sparse_payload = _extract_sparse_payload(sub)
+    total_size = sparse_payload["total_size"]
+    nonzero_indices = sparse_payload["nonzero_indices"]
+    ciphertext_sparse = sparse_payload["ciphertext"]
+    base_mask = sparse_payload["base_mask"]
+    ctr = sparse_payload["ctr"]
+    protocol_version = sparse_payload["protocol_version"]
 
-        normalized["format"] = "sparse"
-        normalized["protocol_version"] = protocol_version
-        normalized["ctr"] = ctr
-        normalized["total_size"] = total_size
-        normalized["nonzero_indices"] = nonzero_indices
-        normalized["base_mask"] = base_mask
-        normalized["ciphertext"] = ciphertext_sparse
-        logger.info(
-            f"[M4] Accepted sparse tensor: {total_size:,} total, "
-            f"{len(nonzero_indices):,} non-zero, ctr={ctr}, protocol={protocol_version} "
-            f"({100 * len(nonzero_indices) / max(total_size, 1):.2f}%)"
-        )
-    else:
-        # Legacy dense format
-        normalized["format"] = "dense"
-        normalized["ciphertext"] = _coerce_ciphertext_list(sub.get("ciphertext", []))
+    # Keep the exact sparse concatenation that miners sign over.
+    if not normalized.get("signed_ciphertext_concat"):
+        normalized["signed_ciphertext_concat"] = sparse_payload["ciphertext_canonical"]
+
+    normalized["format"] = "sparse"
+    normalized["protocol_version"] = protocol_version
+    normalized["ctr"] = ctr
+    normalized["total_size"] = total_size
+    normalized["nonzero_indices"] = nonzero_indices
+    normalized["base_mask"] = base_mask
+    normalized["ciphertext"] = ciphertext_sparse
+    logger.info(
+        f"[M4] Accepted sparse tensor: {total_size:,} total, "
+        f"{len(nonzero_indices):,} non-zero, ctr={ctr}, protocol={protocol_version} "
+        f"({100 * len(nonzero_indices) / max(total_size, 1):.2f}%)"
+    )
     
     # Preserve optional FL client fields
     if "quantization_scale" in sub:
@@ -230,11 +255,12 @@ def _validate_submission_structure(sub: Dict, task_id: str):
     if sub["task_id"] != task_id:
         raise ValueError("Task ID mismatch")
 
-    # After normalization, ciphertext should always be a list.
+    if sub.get("format") != "sparse":
+        raise ValueError("Only explicitly tagged sparse submissions are supported")
+
+    # After normalization, ciphertext should always be the sparse values list.
     if not isinstance(sub["ciphertext"], list):
         raise ValueError("Ciphertext must be list")
-    if sub.get("format") != "sparse" and not sub["ciphertext"]:
-        raise ValueError("Dense ciphertext must be non-empty list")
 
     if not isinstance(sub["score_commit"], str):
         raise ValueError("Invalid score_commit")
@@ -419,26 +445,6 @@ def _normalize_pk_for_message(pk: str, *, with_prefix: bool) -> str:
         return f"0x{raw}" if with_prefix else raw
 
     return f"{norm(x)},{norm(y)}"
-
-
-def _coerce_ciphertext_list(raw_ciphertext) -> List[str]:
-    """
-    Parse ciphertext payload into a list of "x_hex,y_hex" strings.
-    """
-    if isinstance(raw_ciphertext, list):
-        return raw_ciphertext
-    if isinstance(raw_ciphertext, str):
-        text = raw_ciphertext.strip()
-        if not text:
-            return []
-        try:
-            parsed = json.loads(text)
-        except Exception:
-            return [raw_ciphertext]
-        if isinstance(parsed, list):
-            return parsed
-        raise ValueError("Ciphertext JSON must decode to a list for dense format")
-    raise ValueError("Invalid ciphertext format")
 
 
 def _extract_sparse_payload(sub: Dict) -> Dict:

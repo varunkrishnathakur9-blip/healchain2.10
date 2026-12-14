@@ -365,6 +365,8 @@ class BackendReceiver:
         if len(nonce) != 64 or any(ch not in "0123456789abcdefABCDEF" for ch in nonce):
             raise RuntimeError("Wallet nonce response has an invalid nonce")
         signature = Account.sign_message(encode_defunct(text=message), private_key=private_key).signature.hex()
+        if not signature.startswith("0x"):
+            signature = f"0x{signature}"
         return {
             "X-Wallet-Address": address,
             "X-Wallet-Message-Base64": base64.urlsafe_b64encode(message.encode("utf-8")).rstrip(b"=").decode("ascii"),
