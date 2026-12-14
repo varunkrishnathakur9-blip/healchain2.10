@@ -1,9 +1,10 @@
 import "dotenv/config";
-import "@nomicfoundation/hardhat-ethers";
+import hardhatEthers from "@nomicfoundation/hardhat-ethers";
 import { defineConfig } from "hardhat/config";
 
 /** @type {import("hardhat/config").HardhatUserConfig} */
 const config = defineConfig({
+  plugins: [hardhatEthers],
   // --------------------------------------------------
   // Default network
   // --------------------------------------------------

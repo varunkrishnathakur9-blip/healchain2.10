@@ -1,6 +1,7 @@
 import { ethers } from "ethers";
 import fs from "fs/promises";
 import path from "path";
+import { configuredBackendPublisherAddress } from "./publisherConfig.mjs";
 
 const LOCAL_RPC_URL = process.env.RPC_URL || "http://127.0.0.1:7545";
 
@@ -56,16 +57,15 @@ async function pickWallet(provider) {
 
 async function main() {
   console.log("Redeploying M6/M7 contracts while keeping existing Escrow...");
-  const provider = new ethers.JsonRpcProvider(LOCAL_RPC_URL);
-  const wallet = await pickWallet(provider);
-  const deployer = await wallet.getAddress();
-  console.log(`Deployer: ${deployer}`);
-
   const cwd = process.cwd();
   const backendEnvPath = path.join(cwd, "..", "backend", ".env.development");
   const frontendEnvPath = path.join(cwd, "..", "frontend", ".env.local");
 
   const backendEnv = await fs.readFile(backendEnvPath, "utf8");
+  const backendPublisherAddress = configuredBackendPublisherAddress(
+    process.env.BACKEND_PUBLISHER_ADDRESS,
+    parseEnvValue(backendEnv, "BACKEND_PUBLISHER_ADDRESS")
+  );
   const escrowAddress =
     process.env.ESCROW_ADDRESS ||
     parseEnvValue(backendEnv, "ESCROW_ADDRESS") ||
@@ -78,6 +78,11 @@ async function main() {
     );
   }
   console.log(`Using existing Escrow: ${escrowAddress}`);
+
+  const provider = new ethers.JsonRpcProvider(LOCAL_RPC_URL);
+  const wallet = await pickWallet(provider);
+  const deployer = await wallet.getAddress();
+  console.log(`Deployer: ${deployer}`);
 
   const scoreRevealWindowSec = Number(process.env.REWARD_SCORE_REVEAL_WINDOW_SEC || 86400);
   const disputeGraceSec = Number(process.env.REWARD_DISPUTE_GRACE_SEC || 86400);
@@ -103,6 +108,16 @@ async function main() {
   await blockPublisher.waitForDeployment();
   const blockPublisherAddress = await blockPublisher.getAddress();
   console.log(`BlockPublisher: ${blockPublisherAddress}`);
+
+  const blockPublisherOwner = await blockPublisher.owner();
+  if (blockPublisherOwner.toLowerCase() !== deployer.toLowerCase()) {
+    throw new Error("New BlockPublisher owner does not match the deployment signer");
+  }
+  await (await blockPublisher.authorizePublisher(backendPublisherAddress)).wait();
+  if (!(await blockPublisher.authorizedPublishers(backendPublisherAddress))) {
+    throw new Error("Configured backend publisher authorization was not recorded");
+  }
+  console.log(`Authorized backend publisher: ${backendPublisherAddress}`);
 
   console.log("Deploying new RewardDistribution...");
   const reward = await RewardFactory.deploy(
@@ -147,6 +162,11 @@ async function main() {
     backendEnvUpdated,
     "REWARD_CONTRACT_ADDRESS",
     rewardAddress
+  );
+  backendEnvUpdated = updateEnvVar(
+    backendEnvUpdated,
+    "BACKEND_PUBLISHER_ADDRESS",
+    backendPublisherAddress
   );
   await fs.writeFile(backendEnvPath, backendEnvUpdated, "utf8");
   console.log("Updated backend/.env.development");
