@@ -100,7 +100,7 @@ class HealChainAggregator:
         self.keys = KeyManager(task_config)
         self.progress = ProgressTracker(self.task_id)
 
-        self.backend_rx = BackendReceiver(self.task_id)
+        self.backend_rx = BackendReceiver(task_config)
         self.backend_tx = BackendSender(task_config)
 
         self.running = False

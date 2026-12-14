@@ -23,3 +23,20 @@ export function configuredBackendPublisherAddress(environmentValue, backendFileV
   }
   return address;
 }
+
+export function configuredEscrowAddress(environmentValue, backendFileValue, contractFileValue) {
+  const rawValue = environmentValue === undefined
+    ? (backendFileValue || contractFileValue)
+    : environmentValue;
+  if (typeof rawValue !== "string" || rawValue.trim() === "") {
+    throw new Error("ESCROW_ADDRESS is required for the local BlockPublisher helper");
+  }
+  let address;
+  try {
+    address = getAddress(rawValue.trim());
+  } catch {
+    throw new Error("ESCROW_ADDRESS is not a valid Ethereum address");
+  }
+  if (address === ZeroAddress) throw new Error("ESCROW_ADDRESS cannot be the zero address");
+  return address;
+}

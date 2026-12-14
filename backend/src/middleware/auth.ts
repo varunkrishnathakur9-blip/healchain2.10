@@ -41,8 +41,16 @@ export function requireWalletAuth(action: WalletAuthAction, resourceResolver: Re
 }) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const addressValue = req.body?.address ?? req.body?.publisher;
-      const { message, signature } = req.body ?? {};
+      // GET retrieval routes carry the same signed, single-use wallet proof in
+      // headers so authentication material never appears in URLs or access logs.
+      const addressValue = req.body?.address ?? req.body?.publisher ?? req.header("x-wallet-address");
+      let headerMessage: string | undefined;
+      const encodedHeaderMessage = req.header("x-wallet-message-base64");
+      if (encodedHeaderMessage) {
+        try { headerMessage = Buffer.from(encodedHeaderMessage, "base64url").toString("utf8"); } catch { /* rejected below */ }
+      }
+      const message = req.body?.message ?? headerMessage;
+      const signature = req.body?.signature ?? req.header("x-wallet-signature");
       const resource = resourceResolver(req);
       if (typeof addressValue !== "string" || typeof message !== "string" || typeof signature !== "string" || !resource) {
         return res.status(401).json({ error: "Missing wallet authentication fields" });

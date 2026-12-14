@@ -1,6 +1,10 @@
+import "dotenv/config";
 import { ethers } from "ethers";
 import fs from "fs/promises";
 import path from "path";
+import { configuredBackendPublisherAddress, configuredEscrowAddress } from "./publisherConfig.mjs";
+import { getRewardTimingConfig } from "./rewardTiming.mjs";
+import { configureLocalPublicationStack } from "./localPublisherSetup.mjs";
 
 function updateEnvVar(content, key, value) {
   const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -11,8 +15,26 @@ function updateEnvVar(content, key, value) {
   return `${content.trimEnd()}\n${key}=${value}\n`;
 }
 
+function parseEnvValue(content, key) {
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = content.match(new RegExp(`^\\s*${escaped}=(.*)$`, "m"));
+  return match ? String(match[1] || "").trim() : "";
+}
+
 async function main() {
-  const provider = new ethers.JsonRpcProvider("http://127.0.0.1:7545");
+  const backendEnvPath = path.join(process.cwd(), "..", "backend", ".env.development");
+  let backendEnv = "";
+  try { backendEnv = await fs.readFile(backendEnvPath, "utf8"); } catch { /* explicit config is required below */ }
+  const backendPublisherAddress = configuredBackendPublisherAddress(
+    process.env.BACKEND_PUBLISHER_ADDRESS,
+    parseEnvValue(backendEnv, "BACKEND_PUBLISHER_ADDRESS")
+  );
+  const escrowAddress = configuredEscrowAddress(
+    process.env.ESCROW_ADDRESS,
+    parseEnvValue(backendEnv, "ESCROW_ADDRESS") || parseEnvValue(backendEnv, "ESCROW_CONTRACT_ADDRESS")
+  );
+
+  const provider = new ethers.JsonRpcProvider(process.env.RPC_URL || "http://127.0.0.1:7545");
 
   // Prefer explicit deployer key, then fall back to known local keys.
   const candidateKeys = [];
@@ -71,6 +93,14 @@ async function main() {
     "BlockPublisher.json"
   );
   const artifact = JSON.parse(await fs.readFile(artifactPath, "utf8"));
+  const rewardArtifactPath = path.join(
+    process.cwd(), "artifacts", "src", "RewardDistribution.sol", "RewardDistribution.json"
+  );
+  const rewardArtifact = JSON.parse(await fs.readFile(rewardArtifactPath, "utf8"));
+  const escrowArtifactPath = path.join(
+    process.cwd(), "artifacts", "src", "HealChainEscrow.sol", "HealChainEscrow.json"
+  );
+  const escrowArtifact = JSON.parse(await fs.readFile(escrowArtifactPath, "utf8"));
 
   const factory = new ethers.ContractFactory(
     artifact.abi,
@@ -82,6 +112,32 @@ async function main() {
   const address = await contract.getAddress();
 
   console.log(`BlockPublisher deployed: ${address}`);
+
+  const rewardTiming = getRewardTimingConfig();
+  const rewardShareBps = Number(process.env.REWARD_AGGREGATOR_SHARE_BPS || 1000);
+  const rewardFactory = new ethers.ContractFactory(rewardArtifact.abi, rewardArtifact.bytecode, wallet);
+  const reward = await rewardFactory.deploy(
+    escrowAddress,
+    address,
+    rewardTiming.scoreRevealWindowSec,
+    rewardTiming.disputeGraceSec,
+    rewardShareBps
+  );
+  await reward.waitForDeployment();
+  const rewardAddress = await reward.getAddress();
+  const escrow = new ethers.Contract(escrowAddress, escrowArtifact.abi, wallet);
+  await configureLocalPublicationStack({
+    blockPublisher: contract,
+    escrow,
+    rewardContract: reward,
+    deployerAddress: deployer,
+    escrowAddress,
+    blockPublisherAddress: address,
+    rewardAddress,
+    backendPublisherAddress,
+  });
+  console.log(`RewardDistribution configured: ${rewardAddress}`);
+  console.log(`Authorized backend publisher: ${backendPublisherAddress}`);
 
   const frontendEnvPath = path.join(
     process.cwd(),
@@ -100,28 +156,19 @@ async function main() {
     "NEXT_PUBLIC_BLOCK_PUBLISHER_ADDRESS",
     address
   );
+  frontendEnv = updateEnvVar(frontendEnv, "NEXT_PUBLIC_REWARD_ADDRESS", rewardAddress);
   await fs.writeFile(frontendEnvPath, frontendEnv, "utf8");
   console.log(`Updated frontend/.env.local with NEXT_PUBLIC_BLOCK_PUBLISHER_ADDRESS=${address}`);
 
-  const backendEnvPath = path.join(
-    process.cwd(),
-    "..",
-    "backend",
-    ".env.development"
-  );
-  let backendEnv = "";
-  try {
-    backendEnv = await fs.readFile(backendEnvPath, "utf8");
-  } catch {
-    backendEnv = "";
-  }
   backendEnv = updateEnvVar(
     backendEnv,
     "BLOCK_PUBLISHER_ADDRESS",
     address
   );
+  backendEnv = updateEnvVar(backendEnv, "REWARD_CONTRACT_ADDRESS", rewardAddress);
+  backendEnv = updateEnvVar(backendEnv, "BACKEND_PUBLISHER_ADDRESS", backendPublisherAddress);
   await fs.writeFile(backendEnvPath, backendEnv, "utf8");
-  console.log(`Updated backend/.env.development with BLOCK_PUBLISHER_ADDRESS=${address}`);
+  console.log(`Updated backend/.env.development with BlockPublisher, reward distributor, and publisher authorization settings`);
 }
 
 main().catch((err) => {

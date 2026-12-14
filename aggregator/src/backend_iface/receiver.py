@@ -20,10 +20,14 @@ SECURITY MODEL:
 """
 
 import time
+import base64
 import requests
 from typing import List, Dict, Optional
 
 from utils.logging import get_logger
+from eth_account import Account
+from eth_account.messages import encode_defunct
+from state.task_config import TaskConfiguration
 
 logger = get_logger("backend_iface.receiver")
 
@@ -33,8 +37,9 @@ class BackendReceiver:
     Thin client for receiving data from the backend relay.
     """
 
-    def __init__(self, task_id: str):
-        self.task_id = task_id
+    def __init__(self, task_id: str | TaskConfiguration):
+        self.task_config = task_id if isinstance(task_id, TaskConfiguration) else None
+        self.task_id = task_id.task_id if isinstance(task_id, TaskConfiguration) else task_id
         self.base_url = self._load_backend_url()
         import os
         # Use separate connect/read timeout to tolerate very large ciphertext payloads.
@@ -64,7 +69,11 @@ class BackendReceiver:
 
         try:
             # Submissions payload can be large (ciphertext vectors), so allow longer read time.
-            resp = requests.get(endpoint, timeout=self._http_timeout)
+            resp = requests.get(
+                endpoint,
+                headers=self._wallet_auth_headers("aggregator.list-submissions", self.task_id),
+                timeout=self._http_timeout,
+            )
             if resp.status_code != 200:
                 logger.warning(
                     f"[BackendReceiver] Submissions fetch failed "
@@ -124,7 +133,12 @@ class BackendReceiver:
         # large ciphertext rows.
         for attempt in range(self._ciphertext_retry_count):
             try:
-                resp = requests.get(endpoint, timeout=self._http_timeout)
+                resource = f"{self.task_id}:{gradient_id}"
+                resp = requests.get(
+                    endpoint,
+                    headers=self._wallet_auth_headers("aggregator.get-submission-ciphertext", resource),
+                    timeout=self._http_timeout,
+                )
                 if resp.status_code == 200:
                     payload = resp.json()
                     return payload.get("ciphertext")
@@ -325,6 +339,37 @@ class BackendReceiver:
     # ------------------------------------------------------------------
     # Internal Helpers
     # ------------------------------------------------------------------
+
+    def _wallet_auth_headers(self, action: str, resource: str) -> Dict[str, str]:
+        if self.task_config is None:
+            raise RuntimeError("Task-scoped aggregator credentials are required to retrieve submissions")
+        private_key = self.task_config.aggregator_private_scalar.to_bytes(32, "big")
+        address = Account.from_key(private_key).address
+        if address.lower() != self.task_config.aggregator_address.lower():
+            raise RuntimeError("Task signing credential does not match selected aggregator")
+        response = requests.post(
+            f"{self.base_url}/auth/nonce",
+            json={"address": address, "action": action, "resource": resource},
+            timeout=self._http_timeout,
+        )
+        if response.status_code != 201:
+            raise RuntimeError(f"Wallet nonce issuance failed (status={response.status_code})")
+        message = response.json().get("message")
+        expected = (
+            "HealChain Authentication\n"
+            f"Address: {address.lower()}\nAction: {action}\nResource: {resource}\nNonce: "
+        )
+        if not isinstance(message, str) or not message.startswith(expected):
+            raise RuntimeError("Wallet nonce response has an unexpected scope")
+        nonce = message[len(expected):]
+        if len(nonce) != 64 or any(ch not in "0123456789abcdefABCDEF" for ch in nonce):
+            raise RuntimeError("Wallet nonce response has an invalid nonce")
+        signature = Account.sign_message(encode_defunct(text=message), private_key=private_key).signature.hex()
+        return {
+            "X-Wallet-Address": address,
+            "X-Wallet-Message-Base64": base64.urlsafe_b64encode(message.encode("utf-8")).rstrip(b"=").decode("ascii"),
+            "X-Wallet-Signature": signature,
+        }
 
     def _load_backend_url(self) -> str:
         """

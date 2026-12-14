@@ -97,6 +97,7 @@ class BackendSender:
             resp = requests.post(
                 endpoint,
                 json=normalized_payload,
+                headers=self._internal_auth_headers(),
                 timeout=self._http_timeout,
             )
             record_metric_event(
@@ -285,6 +286,13 @@ class BackendSender:
 
     def _create_publish_auth_proof(self, task_id: str) -> Dict[str, str]:
         return self._create_wallet_auth_proof("aggregator.publish", task_id)
+
+    @staticmethod
+    def _internal_auth_headers() -> Dict[str, str]:
+        token = os.getenv("AGGREGATOR_INTERNAL_TOKEN", "")
+        if len(token) < 32:
+            raise RuntimeError("AGGREGATOR_INTERNAL_TOKEN is required for candidate submission")
+        return {"Authorization": f"Bearer {token}"}
 
     def reset_round(self, expected_round: int, model_link: str | None = None) -> bool:
         """

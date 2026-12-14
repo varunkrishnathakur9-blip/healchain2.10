@@ -1,7 +1,7 @@
 import { prisma } from "../config/database.config.js";
 import { blockPublisher } from "../contracts/blockPublisher.js";
 import { TaskStatus } from "@prisma/client";
-import { verifyCandidateBlockSignature } from "../crypto/candidateSignature.js";
+import { verifyCandidateBlockSignatureForScaledAccuracy } from "../crypto/candidateSignature.js";
 import {
   normalizeMinerPublicKey,
   normalizeMinerPublicKeyIdentity,
@@ -88,12 +88,12 @@ export async function publishOnChain(
   const b = block as any;
   assertStrictM6CandidateMetadata(b);
 
-  const signatureOk = verifyCandidateBlockSignature({
+  const signatureOk = verifyCandidateBlockSignatureForScaledAccuracy({
     taskID,
     round: b.round,
     modelHash: String(b.modelHash),
     modelLink: String(b.modelLink),
-    accuracy: Number(b.accuracy) / 1_000_000,
+    accuracyScaled: BigInt(b.accuracy),
     participants: Array.isArray(b.participants) ? b.participants.map((v: unknown) => String(v)) : [],
     scoreCommits: Array.isArray(b.scoreCommits) ? b.scoreCommits.map((v: unknown) => String(v)) : [],
     aggregatorPK: String(b.aggregatorPK),

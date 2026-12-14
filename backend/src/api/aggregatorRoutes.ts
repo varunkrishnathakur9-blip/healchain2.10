@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { submitGradient } from "../services/trainingService.js";
-import { submitCandidate } from "../services/aggregationService.js";
+import { CandidateSubmissionError, submitCandidate } from "../services/aggregationService.js";
 import { publishOnChain } from "../services/publisherService.js";
 import { triggerAggregation, getAggregatorStatus } from "../services/aggregatorOrchestrationService.js";
 import { requireFields } from "../middleware/validation.js";
@@ -68,6 +68,7 @@ router.post(
  */
 router.post(
   "/submit-candidate",
+  requireInternalAggregatorAuth,
   requireFields([
     "taskID",
     "round",
@@ -79,6 +80,7 @@ router.post(
     "aggregatorPK",
     "hash",
     "signatureA",
+    "timestamp",
   ]),
   async (req, res, next) => {
     try {
@@ -99,10 +101,7 @@ router.post(
       } = req.body;
 
       const parsedAccuracy = BigInt(accuracy);
-      const parsedTimestamp =
-        timestamp !== undefined && timestamp !== null && `${timestamp}`.trim() !== ""
-          ? BigInt(timestamp)
-          : BigInt(Math.floor(Date.now() / 1000));
+      const parsedTimestamp = BigInt(timestamp);
 
       const block = await submitCandidate(
         taskID,
@@ -124,6 +123,9 @@ router.post(
 
       res.json(_serializeBigInts(block));
     } catch (err) {
+      if (err instanceof CandidateSubmissionError) {
+        return res.status(err.statusCode).json({ error: err.message });
+      }
       next(err);
     }
   }
@@ -357,62 +359,29 @@ router.get(
  * GET /aggregator/:taskID/submissions
  * Algorithm 3: Get all miner submissions with ciphertext for aggregator (local service)
  * Returns full submission data including encrypted gradients (ciphertext)
- * SECURITY: Only accessible by the aggregator service running locally
+ * SECURITY: Requires a fresh wallet proof from the selected task aggregator.
  * 
- * This endpoint is for the aggregator Python service running on localhost.
- * It validates the aggregator address from the task instead of requiring wallet auth.
+ * Used by the task-scoped aggregator receiver. Wallet proof is sent in headers
+ * so the signed message and nonce do not appear in the URL.
  */
 router.get(
   "/:taskID/submissions",
+  requireWalletAuth("aggregator.list-submissions"),
   async (req, res, next) => {
     try {
       const { taskID } = req.params;
       const { prisma } = await import("../config/database.config.js");
 
       // Get task to verify aggregator
-      const task = await prisma.task.findUnique({
-        where: { taskID },
-        include: {
-          miners: {
-            where: { proofVerified: true },
-            orderBy: { address: 'asc' },
-            select: {
-              address: true
-            }
-          }
-        }
-      });
+      const task = await prisma.task.findUnique({ where: { taskID } });
 
       if (!task) {
         return res.status(404).json({ error: "Task not found" });
       }
 
-      // Use aggregator from database (set by PoS selection in finalizeMiners)
-      // If not set, try to trigger PoS selection
-      let aggregatorAddress = task.aggregatorAddress;
-      if (!aggregatorAddress && task.miners.length >= (task.minMiners || 3)) {
-        // Check if miners have verified proofs (required for PoS)
-        const minersWithProofs = task.miners.filter((m: any) => m.proofVerified);
-        if (minersWithProofs.length >= (task.minMiners || 3)) {
-          try {
-            const { finalizeMiners } = await import("../services/minerSelectionService.js");
-            const result = await finalizeMiners(taskID);
-            aggregatorAddress = result.aggregator;
-          } catch (err: any) {
-            console.warn(`Failed to finalize miners for task ${taskID}:`, err.message);
-            // Don't fallback to first miner - return error instead
-            return res.status(400).json({
-              error: "Aggregator not selected yet. PoS selection failed.",
-              details: err.message
-            });
-          }
-        }
-      }
-
-      if (!aggregatorAddress) {
-        return res.status(400).json({
-          error: "Aggregator not selected yet for this task"
-        });
+      const authenticatedAddress = (req as any).walletAddress as string;
+      if (!task.aggregatorAddress || normalizeWalletAddress(task.aggregatorAddress) !== authenticatedAddress) {
+        return res.status(403).json({ error: "Only the selected task aggregator can retrieve submissions" });
       }
 
       // IMPORTANT:
@@ -464,16 +433,27 @@ router.get(
 
 /**
  * GET /aggregator/:taskID/submissions/:gradientID/ciphertext
- * Fetch full ciphertext for a single submission (local aggregator service, no wallet auth).
+ * Fetch full ciphertext for a single submission after selected-aggregator wallet authentication.
  */
 router.get(
   "/:taskID/submissions/:gradientID/ciphertext",
+  requireWalletAuth("aggregator.get-submission-ciphertext", (req) => `${req.params.taskID}:${req.params.gradientID}`),
   async (req, res, next) => {
     try {
       const { taskID, gradientID } = req.params;
       const { prisma } = await import("../config/database.config.js");
 
-      // Fetch ciphertext only for the requested submission
+      const task = await prisma.task.findUnique({
+        where: { taskID },
+        select: { aggregatorAddress: true },
+      });
+      const authenticatedAddress = (req as any).walletAddress as string;
+      if (!task) return res.status(404).json({ error: "Task not found" });
+      if (!task.aggregatorAddress || normalizeWalletAddress(task.aggregatorAddress) !== authenticatedAddress) {
+        return res.status(403).json({ error: "Only the selected task aggregator can retrieve ciphertext" });
+      }
+
+      // Fetch ciphertext only for the requested submission after authorization.
       // Use unique-id lookup to reduce DB work, then enforce task match in code.
       const gradient = await prisma.gradient.findUnique({
         where: { id: gradientID },

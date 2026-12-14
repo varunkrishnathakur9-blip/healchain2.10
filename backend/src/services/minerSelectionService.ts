@@ -6,6 +6,11 @@ import { secureDeliverKey } from "../crypto/keyDelivery.js";
 import { verifyMinerProof } from "./minerProofVerification.js";
 import { isMinerEligible, getMinStake, getAvailableStake } from "../contracts/stakeRegistry.js";
 import { normalizeMinerPublicKey } from "../utils/publicKey.js";
+import { randomUUID } from "node:crypto";
+
+const FINALIZATION_LEASE_MS = 5 * 60 * 1000;
+const FINALIZATION_HEARTBEAT_MS = 30 * 1000;
+const FINALIZATION_MAX_ATTEMPTS = 5;
 
 /**
  * M2: Register a miner for a task
@@ -206,32 +211,107 @@ export async function registerMiner(
  * 2. NDD-FE key derivation (Algorithm 2.2)
  * 3. Secure key delivery (Algorithm 2.3)
  */
-export async function finalizeMiners(taskID: string) {
-  // Get task to access min/max miners requirements
-  const task = await prisma.task.findUnique({
-    where: { taskID }
-  });
+type FinalizeMinersOverrides = {
+  selectAggregator?: typeof selectAggregatorViaPoS;
+  validateKeyInputs?: typeof validateKeyDerivationInputs;
+  deriveFunctionalKey?: typeof deriveFunctionalEncryptionKey;
+  deliverFunctionalKey?: typeof secureDeliverKey;
+};
 
-  if (!task) {
-    throw new Error(`Task ${taskID} not found`);
-  }
-  if (task.aggregatorAddress) {
+export async function finalizeMiners(taskID: string, overrides: FinalizeMinersOverrides = {}) {
+  const selectAggregator = overrides.selectAggregator ?? selectAggregatorViaPoS;
+  const validateKeyInputs = overrides.validateKeyInputs ?? validateKeyDerivationInputs;
+  const deriveFunctionalKey = overrides.deriveFunctionalKey ?? deriveFunctionalEncryptionKey;
+  const deliverFunctionalKey = overrides.deliverFunctionalKey ?? secureDeliverKey;
+  const task = await prisma.task.findUnique({ where: { taskID } });
+  if (!task) throw new Error(`Task ${taskID} not found`);
+  if (task.aggregatorAddress && task.status !== TaskStatus.AGGREGATING) {
     throw new Error(`Task ${taskID} participant set is already finalized`);
   }
-  if (task.status !== TaskStatus.CREATED && task.status !== TaskStatus.OPEN) {
-    throw new Error(`Task ${taskID} cannot finalize participants in status ${task.status}`);
+  if (task.finalizationAttempts >= FINALIZATION_MAX_ATTEMPTS) {
+    throw new Error(`Task ${taskID} M2 finalization retry limit reached; operator recovery is required`);
   }
 
-  // Claim the task row before reading participants. Concurrent registration
-  // transactions either commit first and enter this set, or observe this
-  // AGGREGATING state and fail closed.
-  const finalizationSlot = await prisma.task.updateMany({
-    where: { taskID, status: task.status, aggregatorAddress: null },
-    data: { status: TaskStatus.AGGREGATING },
-  });
-  if (finalizationSlot.count !== 1) {
-    throw new Error(`Task ${taskID} participant set changed during finalization`);
+  const now = new Date();
+  const claimId = randomUUID();
+  let claimed = 0;
+  let previousStatus: TaskStatus | null = null;
+
+  if (task.status === TaskStatus.CREATED || task.status === TaskStatus.OPEN) {
+    previousStatus = task.status;
+    const result = await prisma.task.updateMany({
+      where: {
+        taskID,
+        status: task.status,
+        finalizationAttempts: task.finalizationAttempts,
+        aggregatorAddress: null,
+        finalizationClaimId: null,
+        finalizationLeaseExpiresAt: null,
+      },
+      data: {
+        status: TaskStatus.AGGREGATING,
+        finalizationClaimId: claimId,
+        finalizationLeaseExpiresAt: new Date(now.getTime() + FINALIZATION_LEASE_MS),
+        finalizationPreviousStatus: previousStatus,
+        finalizationAttempts: { increment: 1 },
+      },
+    });
+    claimed = result.count;
+  } else if (task.status === TaskStatus.AGGREGATING) {
+    // New claims are recoverable when their database-backed lease expires.
+    // Legacy interrupted claims have no lease fields; recover those only after
+    // the task row has been inactive for a full lease interval.
+    const legacyStaleBefore = new Date(now.getTime() - FINALIZATION_LEASE_MS);
+    const expiredClaim = task.finalizationLeaseExpiresAt !== null && task.finalizationLeaseExpiresAt <= now;
+    const abandonedLegacyClaim = task.aggregatorAddress === null &&
+      task.finalizationLeaseExpiresAt === null && task.finalizationClaimId === null &&
+      task.updatedAt <= legacyStaleBefore;
+    if (expiredClaim || abandonedLegacyClaim) {
+      const result = await prisma.task.updateMany({
+        where: {
+          taskID,
+          status: TaskStatus.AGGREGATING,
+          finalizationAttempts: task.finalizationAttempts,
+          aggregatorAddress: task.aggregatorAddress,
+          ...(expiredClaim
+            ? { finalizationLeaseExpiresAt: { lte: now } }
+            : { aggregatorAddress: null, finalizationLeaseExpiresAt: null, finalizationClaimId: null, updatedAt: { lte: legacyStaleBefore } }),
+        },
+        data: {
+          finalizationClaimId: claimId,
+          finalizationLeaseExpiresAt: new Date(now.getTime() + FINALIZATION_LEASE_MS),
+          finalizationAttempts: { increment: 1 },
+        },
+      });
+      claimed = result.count;
+      previousStatus = task.finalizationPreviousStatus;
+    }
   }
+
+  if (claimed !== 1) {
+    throw new Error(`Task ${taskID} finalization is active, completed, or not recoverable yet`);
+  }
+
+  let selectedAggregator = task.aggregatorAddress;
+  let leaseLost = false;
+  const heartbeat = setInterval(() => {
+    void prisma.task.updateMany({
+      where: { taskID, status: TaskStatus.AGGREGATING, finalizationClaimId: claimId },
+      data: { finalizationLeaseExpiresAt: new Date(Date.now() + FINALIZATION_LEASE_MS) },
+    }).then((result) => {
+      if (result.count !== 1) leaseLost = true;
+    }).catch(() => { leaseLost = true; });
+  }, FINALIZATION_HEARTBEAT_MS);
+  heartbeat.unref?.();
+
+  const assertClaim = async () => {
+    if (leaseLost) throw new Error(`Task ${taskID} finalization lease was lost`);
+    const renewed = await prisma.task.updateMany({
+      where: { taskID, status: TaskStatus.AGGREGATING, finalizationClaimId: claimId },
+      data: { finalizationLeaseExpiresAt: new Date(Date.now() + FINALIZATION_LEASE_MS) },
+    });
+    if (renewed.count !== 1) throw new Error(`Task ${taskID} finalization lease was lost`);
+  };
 
   try {
 
@@ -264,10 +344,22 @@ export async function finalizeMiners(taskID: string) {
 
   // Step 1: PoS-based aggregator selection (Algorithm 2.1)
   // Note: All eligible miners can be selected as aggregator, but aggregation will cap at maxMiners
-  const aggregatorAddress = await selectAggregatorViaPoS(taskID);
+  const aggregatorAddress = selectedAggregator || await selectAggregator(taskID);
+  if (!selectedAggregator) {
+    const persistedSelection = await prisma.task.updateMany({
+      where: { taskID, status: TaskStatus.AGGREGATING, finalizationClaimId: claimId, aggregatorAddress: null },
+      data: {
+        aggregatorAddress: aggregatorAddress.toLowerCase(),
+        finalizationLeaseExpiresAt: new Date(Date.now() + FINALIZATION_LEASE_MS),
+      },
+    });
+    if (persistedSelection.count !== 1) throw new Error(`Task ${taskID} lost its finalization claim while storing aggregator selection`);
+    selectedAggregator = aggregatorAddress.toLowerCase();
+  }
+  await assertClaim();
 
   // Step 2: Validate key derivation inputs
-  const canDeriveKey = await validateKeyDerivationInputs(taskID);
+  const canDeriveKey = await validateKeyInputs(taskID);
   if (!canDeriveKey) {
     console.warn(`Cannot derive key for task ${taskID}: missing public keys or nonce`);
     // Continue without key derivation (fallback mode)
@@ -279,10 +371,10 @@ export async function finalizeMiners(taskID: string) {
 
   if (canDeriveKey) {
     try {
-      skFE = await deriveFunctionalEncryptionKey(taskID);
+      skFE = await deriveFunctionalKey(taskID);
 
       // Step 4: Secure key delivery (Algorithm 2.3)
-      await secureDeliverKey(taskID, aggregatorAddress, skFE);
+      await deliverFunctionalKey(taskID, aggregatorAddress, skFE);
       keyDelivered = true;
     } catch (err) {
       console.warn(`Key derivation/delivery failed for task ${taskID}:`, err);
@@ -291,13 +383,18 @@ export async function finalizeMiners(taskID: string) {
   }
 
   // Update task status and store aggregator
-  await prisma.task.update({
-    where: { taskID },
+  const completed = await prisma.task.updateMany({
+    where: { taskID, status: TaskStatus.AGGREGATING, finalizationClaimId: claimId },
     data: {
       status: TaskStatus.OPEN,
-      aggregatorAddress: aggregatorAddress.toLowerCase()
+      aggregatorAddress: aggregatorAddress.toLowerCase(),
+      finalizationClaimId: null,
+      finalizationLeaseExpiresAt: null,
+      finalizationPreviousStatus: null,
+      finalizationFailedAt: null,
     }
   });
+  if (completed.count !== 1) throw new Error(`Task ${taskID} finalization completion lost its claim`);
 
   return {
     aggregator: aggregatorAddress,
@@ -306,10 +403,33 @@ export async function finalizeMiners(taskID: string) {
     keyDelivered
   };
   } catch (error) {
-    await prisma.task.updateMany({
-      where: { taskID, aggregatorAddress: null, status: TaskStatus.AGGREGATING },
-      data: { status: task.status },
-    });
+    if (!selectedAggregator) {
+      // No selection was committed and no participant-set dependent metadata
+      // was written; restore the prior registration state when it is known.
+      await prisma.task.updateMany({
+        where: { taskID, status: TaskStatus.AGGREGATING, finalizationClaimId: claimId, aggregatorAddress: null },
+        data: {
+          status: previousStatus ?? TaskStatus.AGGREGATING,
+          finalizationClaimId: null,
+          finalizationLeaseExpiresAt: null,
+          finalizationPreviousStatus: null,
+          finalizationFailedAt: new Date(),
+        },
+      });
+    } else {
+      // Keep the participant set locked and the same aggregator selected. An
+      // immediate retry can reclaim this expired claim and repeat idempotently.
+      await prisma.task.updateMany({
+        where: { taskID, status: TaskStatus.AGGREGATING, finalizationClaimId: claimId },
+        data: {
+          finalizationClaimId: null,
+          finalizationLeaseExpiresAt: new Date(),
+          finalizationFailedAt: new Date(),
+        },
+      });
+    }
     throw error;
+  } finally {
+    clearInterval(heartbeat);
   }
 }

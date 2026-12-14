@@ -1,7 +1,11 @@
 import os
 import sys
+import base64
 from types import SimpleNamespace
 from unittest.mock import Mock
+
+from eth_account import Account
+from eth_account.messages import encode_defunct
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(ROOT_DIR, "src")
@@ -11,6 +15,9 @@ if SRC_DIR not in sys.path:
 import api_service
 from backend_iface.receiver import BackendReceiver
 from state.key_manager import KeyManager
+from config.curve import G
+from crypto.ec_utils import serialize_point
+from state.task_config import TaskConfiguration
 
 
 def test_aggregate_endpoint_requires_backend_service_credential(monkeypatch):
@@ -69,6 +76,62 @@ def test_backend_receiver_sends_internal_credential_for_key_derivation(monkeypat
     assert receiver.fetch_key_derivation_metadata() is not None
     request_call = get_request.call_args
     assert request_call.kwargs["headers"] == {"Authorization": f"Bearer {token}"}
+
+
+def test_backend_receiver_authenticates_each_submission_read_with_task_scoped_wallet_nonce(monkeypatch):
+    scalar = 1
+    account = Account.from_key(scalar.to_bytes(32, "big"))
+    config = TaskConfiguration(
+        task_id="receiver-task",
+        aggregator_address=account.address,
+        aggregator_private_scalar=scalar,
+        aggregator_public_key=serialize_point(G),
+        publisher_public_key=serialize_point(9 * G),
+    )
+    monkeypatch.setenv("BACKEND_URL", "http://backend.test")
+    nonce_requests = []
+    read_requests = []
+
+    class Response:
+        def __init__(self, status, body):
+            self.status_code = status
+            self._body = body
+
+        def json(self):
+            return self._body
+
+    def post(url, json, timeout):
+        nonce_requests.append(dict(json))
+        action = json["action"]
+        resource = json["resource"]
+        nonce = "ab" * 32 if action.endswith("list-submissions") else "cd" * 32
+        message = (
+            "HealChain Authentication\n"
+            f"Address: {account.address.lower()}\n"
+            f"Action: {action}\nResource: {resource}\nNonce: {nonce}"
+        )
+        return Response(201, {"message": message})
+
+    metadata = [{"id": "gradient-1"}]
+    def get(url, headers, timeout):
+        read_requests.append((url, headers))
+        if url.endswith("/submissions"):
+            return Response(200, metadata)
+        return Response(200, {"ciphertext": {"values": ["synthetic"]}})
+
+    monkeypatch.setattr("backend_iface.receiver.requests.post", post)
+    monkeypatch.setattr("backend_iface.receiver.requests.get", get)
+    receiver = BackendReceiver(config)
+    assert receiver.fetch_submissions() == [{"id": "gradient-1", "ciphertext": {"values": ["synthetic"]}}]
+    assert [(item["action"], item["resource"]) for item in nonce_requests] == [
+        ("aggregator.list-submissions", "receiver-task"),
+        ("aggregator.get-submission-ciphertext", "receiver-task:gradient-1"),
+    ]
+    for _url, headers in read_requests:
+        message = base64.urlsafe_b64decode(headers["X-Wallet-Message-Base64"] + "==").decode()
+        recovered = Account.recover_message(encode_defunct(text=message), signature=headers["X-Wallet-Signature"])
+        assert recovered.lower() == account.address.lower()
+        assert headers["X-Wallet-Address"].lower() == account.address.lower()
 
 
 def test_key_manager_derives_from_the_canonical_verified_metadata_key_list():

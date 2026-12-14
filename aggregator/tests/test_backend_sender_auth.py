@@ -114,6 +114,43 @@ def test_publish_requests_task_scoped_nonce_signs_exact_message_and_sends_auth_f
         task_config.task_id = "other-task"
 
 
+def test_candidate_broadcast_uses_internal_auth_and_preserves_existing_payload(monkeypatch):
+    monkeypatch.setenv("BACKEND_URL", "http://backend.test")
+    token = "synthetic-internal-token-" + ("a" * 32)
+    monkeypatch.setenv("AGGREGATOR_INTERNAL_TOKEN", token)
+    sender = BackendSender(_task_config("candidate-task"))
+    candidate = {
+        "task_id": "candidate-task",
+        "round": 2,
+        "model_hash": "0x" + ("11" * 32),
+        "model_link": "https://models.invalid/synthetic",
+        "accuracy": 0.52123456,
+        "participants": ["synthetic-pk"],
+        "score_commits": ["ab" * 32],
+        "aggregator_pk": "synthetic-pk",
+        "hash": "cd" * 32,
+        "signatureA": "ef" * 64,
+        "timestamp": 1_800_000_000,
+        "model_metadata": {"modelType": "synthetic"},
+    }
+    with patch("backend_iface.sender.requests.post", return_value=_response(200)) as post:
+        assert sender.broadcast_candidate(candidate) is True
+    call = post.call_args
+    assert call.args[0] == "http://backend.test/aggregator/submit-candidate"
+    assert call.kwargs["headers"] == {"Authorization": f"Bearer {token}"}
+    assert call.kwargs["json"]["accuracy"] == 521234
+    assert call.kwargs["json"]["modelMetadata"] == {"modelType": "synthetic"}
+
+
+def test_candidate_broadcast_fails_closed_without_internal_token(monkeypatch):
+    monkeypatch.setenv("BACKEND_URL", "http://backend.test")
+    monkeypatch.delenv("AGGREGATOR_INTERNAL_TOKEN", raising=False)
+    sender = BackendSender(_task_config("candidate-task"))
+    with patch("backend_iface.sender.requests.post") as post:
+        assert sender.broadcast_candidate({"task_id": "candidate-task"}) is False
+    post.assert_not_called()
+
+
 def test_nonce_issuance_failure_does_not_send_unauthenticated_publish(monkeypatch):
     monkeypatch.setenv("BACKEND_URL", "http://backend.test")
     sender = BackendSender(_task_config("synthetic-task-42"))

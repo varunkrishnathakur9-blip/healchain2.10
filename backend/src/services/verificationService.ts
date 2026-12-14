@@ -15,7 +15,7 @@ import {
   canonicalFeedbackMessage,
   verifyFeedbackSignature,
 } from "../crypto/feedbackSignature.js";
-import { verifyCandidateBlockSignature } from "../crypto/candidateSignature.js";
+import { verifyCandidateBlockSignatureForScaledAccuracy } from "../crypto/candidateSignature.js";
 
 const normalizeScoreCommit = (value: unknown): string =>
   String(value ?? "")
@@ -155,7 +155,7 @@ export async function submitVerification(
     throw new Error("Candidate block has invalid accuracy");
   }
 
-  const signatureValid = verifyCandidateBlockSignature({
+  const signatureValid = verifyCandidateBlockSignatureForScaledAccuracy({
     taskID: task.taskID,
     round:
       typeof block.round === "number"
@@ -163,7 +163,7 @@ export async function submitVerification(
         : Number((task as any).currentRound ?? 1),
     modelHash: String(block.modelHash || ""),
     modelLink: String(block.modelLink || ""),
-    accuracy: blockAccuracyScaled / 1_000_000,
+    accuracyScaled: BigInt(blockAccuracyScaled),
     participants: Array.isArray(block.participants)
       ? block.participants.map((v: unknown) => String(v))
       : [],

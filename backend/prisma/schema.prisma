@@ -56,6 +56,11 @@ model Task {
   maxMiners         Int        @default(5) // Maximum miners allowed for PoS aggregator selection
   targetAccuracy    Float      @default(0.8) // T: Target accuracy for Algorithm 4
   currentRound      Int        @default(1)   // R: Current training round
+  finalizationClaimId String?
+  finalizationLeaseExpiresAt DateTime?
+  finalizationPreviousStatus TaskStatus?
+  finalizationFailedAt DateTime?
+  finalizationAttempts Int @default(0)
 
   publishTx             String?
   escrowContractAddress String? // Contract address where escrow is locked (for frontend to read correct contract)
