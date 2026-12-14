@@ -32,6 +32,16 @@ def _nonce_message(address: str, task_id: str, nonce: str = "ab" * 32) -> str:
     )
 
 
+def _round_reset_message(address: str, task_id: str, round_no: int, nonce: str = "cd" * 32) -> str:
+    return (
+        "HealChain Authentication\n"
+        f"Address: {address.lower()}\n"
+        "Action: aggregator.reset-round\n"
+        f"Resource: {task_id}:round:{round_no}\n"
+        f"Nonce: {nonce}"
+    )
+
+
 def _response(status_code: int, body=None):
     response = Mock()
     response.status_code = status_code
@@ -151,3 +161,41 @@ def test_invalid_or_wrong_task_credentials_are_rejected_before_sender_creation()
             aggregator_public_key=serialize_point(G),
             publisher_public_key=serialize_point(9 * G),
         )
+
+
+def test_round_reset_uses_selected_wallet_and_task_round_scoped_single_use_proof(monkeypatch):
+    task_id = "reset-synthetic-task"
+    round_no = 7
+    wallet = _wallet()
+    message = _round_reset_message(wallet.address, task_id, round_no)
+    monkeypatch.setenv("BACKEND_URL", "http://backend.test")
+    sender = BackendSender(_task_config(task_id))
+    nonce_response = _response(201, {"message": message})
+    reset_response = _response(200)
+
+    with patch("backend_iface.sender.requests.post", side_effect=[nonce_response, reset_response]) as post:
+        assert sender.reset_round(expected_round=round_no, model_link="ipfs://synthetic") is True
+
+    nonce_call, reset_call = post.call_args_list
+    assert nonce_call.kwargs["json"] == {
+        "address": wallet.address,
+        "action": "aggregator.reset-round",
+        "resource": f"{task_id}:round:{round_no}",
+    }
+    assert reset_call.kwargs["json"]["expectedRound"] == round_no
+    assert reset_call.kwargs["json"]["modelLink"] == "ipfs://synthetic"
+    assert reset_call.kwargs["json"]["address"] == wallet.address
+    recovered = Account.recover_message(
+        encode_defunct(text=message), signature=reset_call.kwargs["json"]["signature"]
+    )
+    assert recovered.lower() == wallet.address.lower()
+
+
+def test_round_reset_does_not_submit_without_issued_wallet_nonce(monkeypatch):
+    monkeypatch.setenv("BACKEND_URL", "http://backend.test")
+    sender = BackendSender(_task_config("reset-synthetic-task"))
+    sender._round_reset_retry_count = 1
+    sender._round_reset_backoff_seconds = 0
+    with patch("backend_iface.sender.requests.post", return_value=_response(503)) as post:
+        assert sender.reset_round(expected_round=1) is False
+    assert post.call_count == 1

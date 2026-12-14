@@ -11,6 +11,7 @@
 
 import { keccak256, toUtf8Bytes } from "ethers";
 import { prisma } from "../config/database.config.js";
+import { getVerifiedParticipantPublicKeys } from "./verifiedParticipants.js";
 
 /**
  * Derive NDD-FE functional encryption key (skFE)
@@ -28,34 +29,13 @@ import { prisma } from "../config/database.config.js";
  * @returns skFE as BigInt (scalar in curve order)
  */
 export async function deriveFunctionalEncryptionKey(taskID: string): Promise<bigint> {
-  // Get task with miners
-  const task = await prisma.task.findUnique({
-    where: { taskID },
-    include: {
-      miners: {
-        orderBy: {
-          address: 'asc' // Deterministic order
-        }
-      }
-    }
-  });
+  const task = await prisma.task.findUnique({ where: { taskID } });
 
   if (!task) {
     throw new Error(`Task ${taskID} not found`);
   }
 
-  if (!task.miners || task.miners.length === 0) {
-    throw new Error(`No miners registered for task ${taskID}`);
-  }
-
-  // Collect miner public keys (must be present)
-  const minerPublicKeys = task.miners
-    .map(m => m.publicKey)
-    .filter(pk => pk !== null && pk !== undefined);
-
-  if (minerPublicKeys.length !== task.miners.length) {
-    throw new Error(`Some miners missing public keys for task ${taskID}`);
-  }
+  const minerPublicKeys = await getVerifiedParticipantPublicKeys(taskID);
 
   // Build deterministic input string
   // Format: publisher || pk1 || pk2 || ... || taskID || nonce
@@ -89,20 +69,17 @@ export async function deriveFunctionalEncryptionKey(taskID: string): Promise<big
  * Validate that key derivation inputs are complete
  */
 export async function validateKeyDerivationInputs(taskID: string): Promise<boolean> {
-  const task = await prisma.task.findUnique({
-    where: { taskID },
-    include: {
-      miners: true
-    }
-  });
+  const task = await prisma.task.findUnique({ where: { taskID } });
 
   if (!task) return false;
   const minMinersRequired = task.minMiners || 3; // Default to 3 for legacy tasks
-  if (!task.miners || task.miners.length < minMinersRequired) return false;
+  try {
+    const minerPublicKeys = await getVerifiedParticipantPublicKeys(taskID);
+    if (minerPublicKeys.length < minMinersRequired) return false;
+  } catch {
+    return false;
+  }
   if (!task.nonceTP) return false;
-
-  // Check all miners have public keys
-  const allHavePKs = task.miners.every(m => m.publicKey !== null && m.publicKey !== undefined);
-  return allHavePKs;
+  return true;
 }
 

@@ -1,4 +1,5 @@
 import { ethers } from "ethers";
+import { getRewardTimingConfig } from "./rewardTiming.mjs";
 
 async function main() {
   const configuredPublisher = process.env.BACKEND_PUBLISHER_ADDRESS;
@@ -14,8 +15,7 @@ async function main() {
   const privateKey = process.env.DEPLOYER_PRIVATE_KEY || "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
   const wallet = new ethers.Wallet(privateKey, provider);
 
-  const scoreRevealWindowSec = Number(process.env.REWARD_SCORE_REVEAL_WINDOW_SEC || 86400);
-  const disputeGraceSec = Number(process.env.REWARD_DISPUTE_GRACE_SEC || 86400);
+  const { scoreRevealWindowSec, disputeGraceSec } = getRewardTimingConfig();
   const aggregatorShareBps = Number(process.env.REWARD_AGGREGATOR_SHARE_BPS || 1000);
   
   console.log("Deployer:", wallet.address);

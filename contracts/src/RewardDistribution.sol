@@ -12,6 +12,7 @@ interface IEscrow {
 }
 
 interface IBlockPublisher {
+    function PUBLISHER_REVEAL_WINDOW() external view returns (uint256);
     function getBlockMeta(string calldata taskID)
         external
         view
@@ -68,8 +69,15 @@ contract RewardDistribution is ReentrancyGuard {
 
         escrow = IEscrow(escrowAddr);
         blockPublisher = IBlockPublisher(blockPublisherAddr);
-        SCORE_REVEAL_WINDOW = scoreRevealWindowSec == 0 ? 1 days : scoreRevealWindowSec;
         DISPUTE_GRACE = disputeGraceSec == 0 ? 1 days : disputeGraceSec;
+        uint256 publisherRevealWindow = IBlockPublisher(blockPublisherAddr).PUBLISHER_REVEAL_WINDOW();
+        SCORE_REVEAL_WINDOW = scoreRevealWindowSec == 0
+            ? publisherRevealWindow + DISPUTE_GRACE
+            : scoreRevealWindowSec;
+        require(
+            SCORE_REVEAL_WINDOW >= publisherRevealWindow + DISPUTE_GRACE,
+            "Score reveal window too short"
+        );
         AGGREGATOR_SHARE_BPS = aggregatorShareBps;
     }
 
@@ -193,6 +201,10 @@ contract RewardDistribution is ReentrancyGuard {
         require(
             block.timestamp > revealDeadline + DISPUTE_GRACE,
             "Dispute grace not elapsed"
+        );
+        require(
+            block.timestamp >= minersRevealDeadline[taskID],
+            "Score reveal window not closed"
         );
 
         uint256 rewardPool = escrow.escrowBalance(taskID);

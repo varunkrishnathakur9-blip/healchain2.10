@@ -208,7 +208,9 @@ class HealChainAggregator:
                 f"modelHash={retrain_model_hash[:12]}...)"
             )
 
-            if self.backend_tx.reset_round(model_link=retrain_model_link):
+            if self.backend_tx.reset_round(
+                expected_round=int(self.state.round), model_link=retrain_model_link
+            ):
                 logger.info("[Aggregator] Round reset successful. Aggregator exiting.")
                 record_metric_event(
                     component="aggregator",

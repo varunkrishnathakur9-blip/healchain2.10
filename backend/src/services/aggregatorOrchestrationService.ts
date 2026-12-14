@@ -65,6 +65,10 @@ export async function triggerAggregation(
 
   // Get aggregator service URL from environment or use default
   const aggregatorServiceUrl = process.env.AGGREGATOR_SERVICE_URL || "http://localhost:5002";
+  const internalToken = process.env.AGGREGATOR_INTERNAL_TOKEN;
+  if (!internalToken || internalToken.length < 32) {
+    throw new Error("AGGREGATOR_INTERNAL_TOKEN must contain at least 32 characters for aggregator service calls");
+  }
 
   try {
     // Trigger aggregation on local aggregator service
@@ -76,6 +80,7 @@ export async function triggerAggregation(
       },
       {
         timeout: 5000, // 5 second timeout for connection check
+        headers: { Authorization: `Bearer ${internalToken}` },
         validateStatus: (status) => status < 500 // Don't throw on 4xx
       }
     );

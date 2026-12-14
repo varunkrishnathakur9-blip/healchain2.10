@@ -39,6 +39,10 @@ export async function registerMiner(
     throw new Error(`Task ${taskID} not found`);
   }
 
+  if (task.aggregatorAddress) {
+    throw new Error(`Task ${taskID} participant set is finalized`);
+  }
+
   // Check if task is in a valid state for registration
   if (task.status !== TaskStatus.CREATED && task.status !== TaskStatus.OPEN) {
     throw new Error(`Task ${taskID} is not accepting miner registrations (status: ${task.status})`);
@@ -140,16 +144,31 @@ export async function registerMiner(
   // Algorithm 2: Only create miner if proof is valid
   // Create miner registration with public key, on-chain stake, verified proof, and FL client URL
   // Use on-chain stake for record-keeping (stake parameter is ignored, always use on-chain value)
-  const miner = await prisma.miner.create({
-    data: {
-      taskID,
-      address: normalizedAddress,
-      publicKey: normalizedPublicKey,
-      stake: onChainStake,        // Use on-chain stake from StakeRegistry
-      proof: proof,                // Algorithm 2: Store miner proof
-      proofVerified: true,         // Algorithm 2: Mark proof as verified
-      flClientUrl: flClientUrl || null  // Store FL client URL for distributed training
+  const miner = await prisma.$transaction(async (tx) => {
+    // This row update is the registration/finalization lock. Finalization claims
+    // the same task row before reading its verified participant set.
+    const registrationSlot = await tx.task.updateMany({
+      where: {
+        taskID,
+        status: { in: [TaskStatus.CREATED, TaskStatus.OPEN] },
+        aggregatorAddress: null,
+      },
+      data: { updatedAt: new Date() },
+    });
+    if (registrationSlot.count !== 1) {
+      throw new Error(`Task ${taskID} participant set is finalized`);
     }
+    return tx.miner.create({
+      data: {
+        taskID,
+        address: normalizedAddress,
+        publicKey: normalizedPublicKey,
+        stake: onChainStake,        // Use on-chain stake from StakeRegistry
+        proof,
+        proofVerified: true,
+        flClientUrl: flClientUrl || null
+      }
+    });
   });
 
   // Algorithm 2: Only proceed with miner selection and key derivation after proof verification
@@ -196,6 +215,25 @@ export async function finalizeMiners(taskID: string) {
   if (!task) {
     throw new Error(`Task ${taskID} not found`);
   }
+  if (task.aggregatorAddress) {
+    throw new Error(`Task ${taskID} participant set is already finalized`);
+  }
+  if (task.status !== TaskStatus.CREATED && task.status !== TaskStatus.OPEN) {
+    throw new Error(`Task ${taskID} cannot finalize participants in status ${task.status}`);
+  }
+
+  // Claim the task row before reading participants. Concurrent registration
+  // transactions either commit first and enter this set, or observe this
+  // AGGREGATING state and fail closed.
+  const finalizationSlot = await prisma.task.updateMany({
+    where: { taskID, status: task.status, aggregatorAddress: null },
+    data: { status: TaskStatus.AGGREGATING },
+  });
+  if (finalizationSlot.count !== 1) {
+    throw new Error(`Task ${taskID} participant set changed during finalization`);
+  }
+
+  try {
 
   // Get task-specific min/max miners requirements
   const minMinersRequired = task.minMiners || 3; // Default to 3 if not set (for legacy tasks)
@@ -267,4 +305,11 @@ export async function finalizeMiners(taskID: string) {
     keyDerived: skFE !== null,
     keyDelivered
   };
+  } catch (error) {
+    await prisma.task.updateMany({
+      where: { taskID, aggregatorAddress: null, status: TaskStatus.AGGREGATING },
+      data: { status: task.status },
+    });
+    throw error;
+  }
 }

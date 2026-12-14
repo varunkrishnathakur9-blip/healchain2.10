@@ -224,7 +224,11 @@ class BackendReceiver:
         endpoint = f"{self.base_url}/aggregator/key-derivation/{self.task_id}"
 
         try:
-            resp = requests.get(endpoint, timeout=5)
+            token = __import__("os").getenv("AGGREGATOR_INTERNAL_TOKEN", "")
+            if len(token) < 32:
+                logger.error("AGGREGATOR_INTERNAL_TOKEN is required for key metadata requests")
+                return None
+            resp = requests.get(endpoint, headers={"Authorization": f"Bearer {token}"}, timeout=5)
 
             if resp.status_code == 404:
                 logger.warning(

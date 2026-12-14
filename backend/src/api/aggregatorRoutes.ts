@@ -4,7 +4,8 @@ import { submitCandidate } from "../services/aggregationService.js";
 import { publishOnChain } from "../services/publisherService.js";
 import { triggerAggregation, getAggregatorStatus } from "../services/aggregatorOrchestrationService.js";
 import { requireFields } from "../middleware/validation.js";
-import { requireWalletAuth } from "../middleware/auth.js";
+import { normalizeWalletAddress, requireWalletAuth } from "../middleware/auth.js";
+import { requireInternalAggregatorAuth } from "../middleware/internalAggregatorAuth.js";
 
 const router = Router();
 
@@ -235,24 +236,15 @@ router.get(
  */
 router.get(
   "/key-derivation/:taskID",
+  requireInternalAggregatorAuth,
   async (req, res, next) => {
     try {
       const { taskID } = req.params;
       const { prisma } = await import("../config/database.config.js");
+      const { getVerifiedParticipantPublicKeys } = await import("../crypto/verifiedParticipants.js");
 
-      // Get task with miners
       const task = await prisma.task.findUnique({
         where: { taskID },
-        include: {
-          miners: {
-            where: { proofVerified: true }, // Only verified miners (Algorithm 2)
-            orderBy: { address: 'asc' },
-            select: {
-              address: true,
-              publicKey: true
-            }
-          }
-        }
       });
 
       if (!task) {
@@ -267,20 +259,19 @@ router.get(
         });
       }
 
-      // Validate all miners have public keys
-      const minersWithPKs = task.miners.filter(m => m.publicKey);
-      if (minersWithPKs.length !== task.miners.length) {
-        return res.status(400).json({
-          error: "Some miners missing public keys. Cannot derive skFE."
-        });
+      let participants: string[];
+      try {
+        participants = await getVerifiedParticipantPublicKeys(taskID);
+      } catch (error: any) {
+        return res.status(400).json({ error: error?.message || "Invalid verified participant set" });
+      }
+      if (participants.length < (task.minMiners || 3)) {
+        return res.status(400).json({ error: "Insufficient verified miners for key derivation" });
       }
 
       // Aggregation metadata (Algorithm 4):
       // Use deterministic participant ordering and uniform integer weights.
       // Aggregator expects weights.length === participants.length.
-      const participants = minersWithPKs
-        .map(m => m.publicKey as string)
-        .sort();
       const weights = participants.map(() => 1);
 
       // Return metadata for key derivation
@@ -292,7 +283,7 @@ router.get(
         weights,
         nonceTP: task.nonceTP,
         aggregatorAddress: task.aggregatorAddress,
-        minerCount: task.miners.length,
+        minerCount: participants.length,
         minMiners: task.minMiners || 3,
         maxMiners: task.maxMiners || 5,
         targetAccuracy: (task as any).targetAccuracy || 0.8,
@@ -868,13 +859,41 @@ router.post(
  */
 router.post(
   "/:taskID/reset-round",
+  requireWalletAuth("aggregator.reset-round", (req) => {
+    const round = req.body?.expectedRound;
+    return Number.isSafeInteger(round) && round >= 1
+      ? `${req.params.taskID}:round:${round}`
+      : undefined;
+  }),
   async (req, res, next) => {
     try {
       const { taskID } = req.params;
       const { modelLink } = req.body || {};
+      const expectedRound = req.body?.expectedRound;
+      const authenticatedAddress = (req as any).walletAddress as string | undefined;
+      const { prisma } = await import("../config/database.config.js");
+      const authorizationTask = await prisma.task.findUnique({
+        where: { taskID }, select: { aggregatorAddress: true, currentRound: true }
+      });
+      if (!authorizationTask) return res.status(404).json({ error: "Task not found" });
+      if (!authenticatedAddress || !authorizationTask.aggregatorAddress ||
+          normalizeWalletAddress(authenticatedAddress) !== normalizeWalletAddress(authorizationTask.aggregatorAddress)) {
+        return res.status(403).json({ error: "Only the selected aggregator may reset this task round" });
+      }
+      if (authorizationTask.currentRound !== expectedRound) {
+        return res.status(409).json({ error: "Task round changed before reset could be applied" });
+      }
       const { resetRound } = await import("../services/aggregationService.js");
 
-      const task = await resetRound(taskID, modelLink);
+      let task;
+      try {
+        task = await resetRound(taskID, modelLink, expectedRound);
+      } catch (error: any) {
+        if (error?.message === "Task round changed before reset could be applied") {
+          return res.status(409).json({ error: error.message });
+        }
+        throw error;
+      }
 
       res.json(_serializeBigInts({
         success: true,

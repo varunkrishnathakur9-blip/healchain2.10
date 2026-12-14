@@ -16,6 +16,7 @@ export const WALLET_AUTH_ACTIONS = [
   "aggregator.get-submission-ciphertext",
   "aggregator.key-status",
   "aggregator.clear-gradients",
+  "aggregator.reset-round",
 ] as const;
 
 export type WalletAuthAction = typeof WALLET_AUTH_ACTIONS[number];

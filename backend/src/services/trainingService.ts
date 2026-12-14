@@ -6,6 +6,8 @@ import { verifyMinerSubmissionSignature } from "../crypto/submissionSignature.js
 
 const HEX_POINT_RE = /^(0x)?[0-9a-fA-F]+,(0x)?[0-9a-fA-F]+$/;
 const SPARSE_PROTOCOL_VERSION = "nddfe_sparse_v1";
+const P256_FIELD = BigInt("0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff");
+const P256_B = BigInt("0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b");
 
 type SparseCiphertextPayload = {
   format: "sparse";
@@ -21,6 +23,16 @@ function isHexPointEncoding(value: unknown): value is string {
   return typeof value === "string" && HEX_POINT_RE.test(value.trim());
 }
 
+function validateP256Point(value: unknown): value is string {
+  if (!isHexPointEncoding(value)) return false;
+  const [xText, yText] = value.trim().split(",").map((coordinate) => coordinate.replace(/^0x/i, ""));
+  const x = BigInt(`0x${xText}`);
+  const y = BigInt(`0x${yText}`);
+  if (x >= P256_FIELD || y >= P256_FIELD || (x === 0n && y === 0n)) return false;
+  const mod = (n: bigint) => ((n % P256_FIELD) + P256_FIELD) % P256_FIELD;
+  return mod(y * y) === mod(x * x * x - 3n * x + P256_B);
+}
+
 function sortJsonKeys(value: any): any {
   if (Array.isArray(value)) return value.map(sortJsonKeys);
   if (value && typeof value === "object") {
@@ -31,7 +43,7 @@ function sortJsonKeys(value: any): any {
   return value;
 }
 
-function parseAndValidateSparseCiphertext(raw: string): string {
+export function parseAndValidateSparseCiphertext(raw: string): string {
   let parsed: any;
   try {
     parsed = JSON.parse(raw);
@@ -75,8 +87,8 @@ function parseAndValidateSparseCiphertext(raw: string): string {
   }
 
   const baseMask = parsed.baseMask;
-  if (!isHexPointEncoding(baseMask)) {
-    throw new Error("ciphertext.baseMask must be a valid EC point x_hex,y_hex");
+  if (!validateP256Point(baseMask)) {
+    throw new Error("ciphertext.baseMask must be a valid P-256 point x_hex,y_hex");
   }
 
   if (nonzeroIndices.length !== values.length) {
@@ -95,8 +107,8 @@ function parseAndValidateSparseCiphertext(raw: string): string {
   }
 
   for (const point of values) {
-    if (!isHexPointEncoding(point)) {
-      throw new Error("ciphertext.values contains invalid EC point encoding");
+    if (!validateP256Point(point)) {
+      throw new Error("ciphertext.values contains an invalid P-256 point");
     }
   }
 

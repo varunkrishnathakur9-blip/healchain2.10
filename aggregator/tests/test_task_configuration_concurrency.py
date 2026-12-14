@@ -46,11 +46,13 @@ def _request(task_id: str, address: str):
         return client.post(
             "/api/aggregate",
             json={"taskID": task_id, "aggregatorAddress": address},
+            headers={"Authorization": f"Bearer {os.environ['AGGREGATOR_INTERNAL_TOKEN']}"},
         )
 
 
 @pytest.fixture(autouse=True)
 def _reset_api_service_state(monkeypatch):
+    monkeypatch.setenv("AGGREGATOR_INTERNAL_TOKEN", "synthetic-task-service-token-0123456789")
     monkeypatch.setattr(api_service, "_task_key_registry", None)
     with api_service._running_lock:
         api_service.running_aggregators.clear()

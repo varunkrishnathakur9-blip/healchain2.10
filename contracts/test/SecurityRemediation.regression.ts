@@ -50,10 +50,26 @@ async function main() {
   await escrow.waitForDeployment();
   const blockPublisher = await (await ethers.getContractFactory("BlockPublisher")).deploy(owner.address);
   await blockPublisher.waitForDeployment();
-  const reward = await (await ethers.getContractFactory("RewardDistribution")).deploy(
-    await escrow.getAddress(), await blockPublisher.getAddress(), 100, 50, 1000
+  const rewardFactory = await ethers.getContractFactory("RewardDistribution");
+  const escrowAddress = await escrow.getAddress();
+  const blockPublisherAddress = await blockPublisher.getAddress();
+  await expectRevert("score_window_before_safe_boundary_rejected", () => rewardFactory.deploy(
+    escrowAddress, blockPublisherAddress, 86_449, 50, 1000
+  ), "Score reveal window too short");
+  const reward = await rewardFactory.deploy(
+    escrowAddress, blockPublisherAddress, 86_450, 50, 1000
   );
   await reward.waitForDeployment();
+  checkEqual(await reward.SCORE_REVEAL_WINDOW(), 86_450n, "exact safe timing boundary should deploy");
+  await expectRevert("score_window_below_default_requirement_rejected", () => rewardFactory.deploy(
+    escrowAddress, blockPublisherAddress, 1, 0, 1000
+  ), "Score reveal window too short");
+  const defaultTimingReward = await rewardFactory.deploy(
+    escrowAddress, blockPublisherAddress, 0, 0, 1000
+  );
+  await defaultTimingReward.waitForDeployment();
+  checkEqual(await defaultTimingReward.SCORE_REVEAL_WINDOW(), 172_800n, "zero score window defaults to publisher plus dispute period");
+  checkEqual(await defaultTimingReward.DISPUTE_GRACE(), 86_400n, "zero dispute grace retains one-day default");
   await (await escrow.setRewardDistributor(await reward.getAddress())).wait();
   await (await blockPublisher.setRewardDistributor(await reward.getAddress())).wait();
 
@@ -155,21 +171,46 @@ async function main() {
   checkEqual(await escrow.escrowBalance(refundTaskId), 0n);
   passed("refund_before_publication");
 
+  const secondScoreCommit = keccak256(solidityPacked(
+    ["uint256", "bytes32", "string", "address"], [score, scoreNonce, secondTaskId, miner.address]
+  ));
   await (await blockPublisher.connect(backendPublisher)[
     "publishBlock(string,bytes32,uint256,address[],bytes32[])"
   ](secondTaskId, modelHash, accuracy, [miner.address], [
-    keccak256(solidityPacked(["uint256", "bytes32", "string", "address"], [score, scoreNonce, secondTaskId, miner.address]))
+    secondScoreCommit
   ])).wait();
   checkEqual((await escrow.tasks(secondTaskId)).status, 2n, "authorized compatibility overload must preserve publication workflow");
   checkEqual((await blockPublisher.getBlockMeta(secondTaskId))[2].toLowerCase(), backendPublisher.address.toLowerCase());
   passed("authorized_compatibility_publish");
+
+  const lateBlockMeta = await blockPublisher.getBlockMeta(secondTaskId);
+  await ethers.provider.send("evm_setNextBlockTimestamp", [Number(lateBlockMeta[4]) - 10]);
+  await ethers.provider.send("evm_mine", []);
+  // Accuracy is revealed near the end of the publisher window, starting a fresh score window.
+  await (await reward.connect(publisher).revealAccuracy(
+    secondTaskId, accuracy, accuracyNonce, accuracyCommit
+  )).wait();
+  const lateRevealDeadline = await reward.minersRevealDeadline(secondTaskId);
+  const distributionThreshold = Number(lateBlockMeta[4] + await reward.DISPUTE_GRACE() + 1n);
+  await ethers.provider.send("evm_setNextBlockTimestamp", [distributionThreshold]);
+  await ethers.provider.send("evm_mine", []);
+  const beforeScoreDeadline = await ethers.provider.getBlock("latest");
+  check(beforeScoreDeadline && BigInt(beforeScoreDeadline.timestamp) < lateRevealDeadline);
+  await expectRevert(
+    "distribution_waits_for_late_score_window",
+    () => reward.connect(outsider).distribute(secondTaskId),
+    "Score reveal window not closed"
+  );
+  await (await reward.connect(miner).revealScore(secondTaskId, score, scoreNonce, secondScoreCommit)).wait();
+  checkEqual((await reward.minerReveals(secondTaskId, miner.address)).revealed, true);
+  passed("late_accuracy_reveal_keeps_score_window_open_before_distribution");
 
   const failureEscrow = await (await ethers.getContractFactory("HealChainEscrow")).deploy(owner.address);
   await failureEscrow.waitForDeployment();
   const failureBlockPublisher = await (await ethers.getContractFactory("BlockPublisher")).deploy(owner.address);
   await failureBlockPublisher.waitForDeployment();
   const failureReward = await (await ethers.getContractFactory("RewardDistribution")).deploy(
-    await failureEscrow.getAddress(), await failureBlockPublisher.getAddress(), 100, 50, 1000
+    await failureEscrow.getAddress(), await failureBlockPublisher.getAddress(), 86_450, 50, 1000
   );
   await failureReward.waitForDeployment();
   await (await failureEscrow.setRewardDistributor(await failureReward.getAddress())).wait();

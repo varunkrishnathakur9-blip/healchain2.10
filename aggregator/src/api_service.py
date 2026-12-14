@@ -23,6 +23,7 @@ GET /api/health
 import os
 import sys
 import threading
+import hmac
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 
@@ -61,6 +62,14 @@ aggregator_errors: dict[str, str] = {}
 def health_check():
     """Health check endpoint."""
     return jsonify({"status": "ok"})
+
+
+def _authorized_internal_request() -> bool:
+    expected = os.getenv("AGGREGATOR_INTERNAL_TOKEN", "")
+    supplied = request.headers.get("Authorization", "")
+    if supplied.lower().startswith("bearer "):
+        supplied = supplied[7:]
+    return bool(len(expected) >= 32 and supplied and hmac.compare_digest(expected, supplied))
 
 
 @app.route("/api/public-keys", methods=["GET"])
@@ -116,6 +125,8 @@ def trigger_aggregate():
         "aggregatorAddress": "0x..."
     }
     """
+    if not _authorized_internal_request():
+        return jsonify({"success": False, "error": "Unauthorized internal service request"}), 401
     try:
         data = request.get_json()
         

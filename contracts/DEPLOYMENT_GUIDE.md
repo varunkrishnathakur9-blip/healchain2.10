@@ -64,6 +64,8 @@ The deployment script uses:
 
 Set `BACKEND_PUBLISHER_ADDRESS` in `contracts/.env` (or the deployment process environment) before running any deployment script. It must be the address derived from the backend's `BACKEND_PRIVATE_KEY`. The scripts validate that it is a nonzero address but do not compare it with the private key; verify the match before deployment.
 
+Reward timing defaults to a 172,800-second score-reveal window and an 86,400-second dispute grace. `BlockPublisher` keeps its 86,400-second publisher accuracy window. The deployment scripts reject configurations where `REWARD_SCORE_REVEAL_WINDOW_SEC` is less than the publisher reveal window plus `REWARD_DISPUTE_GRACE_SEC`; the contract enforces the same relationship. This extends the default score-reveal period from one day to two days so distribution cannot become eligible before score reveals close. Existing deployed contracts have immutable timing and are unaffected by changing local files or environment settings.
+
 The deployer remains the owner of `BlockPublisher`; the backend publisher is granted a separate role and does not receive administrative ownership. The deployment scripts authorize the configured address but do not read, set, or replace the backend private key. Keep private keys out of documentation, logs, and source control.
 
 After deployment, verify that:

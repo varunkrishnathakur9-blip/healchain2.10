@@ -84,32 +84,33 @@ export async function submitCandidate(
  * - Increments the current round counter
  * - Resets task status to OPEN to allow new submissions
  */
-export async function resetRound(taskID: string, modelLink?: string) {
+export async function resetRound(taskID: string, modelLink: string | undefined, expectedRound: number) {
   const task = await prisma.task.findUnique({ where: { taskID } });
 
   if (!task) {
     throw new Error(`Task ${taskID} not found`);
   }
 
-  // Build update payload once so we can run a non-interactive atomic transaction.
-  // This avoids Prisma interactive transaction timeout (P2028) on large/slow deleteMany.
-  const taskUpdate: any = {
-    currentRound: { increment: 1 },
-    status: TaskStatus.OPEN
-  };
+  // Validate early, then use a conditional round increment inside the transaction
+  // so concurrent authenticated reset requests cannot both advance this task.
+  if (!Number.isSafeInteger(expectedRound) || expectedRound < 1 || task.currentRound !== expectedRound) {
+    throw new Error("Task round changed before reset could be applied");
+  }
+
+  const taskUpdate: any = { status: TaskStatus.OPEN };
   if (typeof modelLink === "string" && modelLink.trim().length > 0) {
     taskUpdate.initialModelLink = modelLink.trim();
   }
 
-  const [, updatedTask] = await prisma.$transaction([
-    prisma.gradient.deleteMany({
-      where: { taskID }
-    }),
-    prisma.task.update({
-      where: { taskID },
-      data: taskUpdate
-    })
-  ]);
-
-  return updatedTask;
+  return prisma.$transaction(async (tx) => {
+    const claimed = await tx.task.updateMany({
+      where: { taskID, currentRound: expectedRound },
+      data: { ...taskUpdate, currentRound: { increment: 1 } }
+    });
+    if (claimed.count !== 1) {
+      throw new Error("Task round changed before reset could be applied");
+    }
+    await tx.gradient.deleteMany({ where: { taskID } });
+    return tx.task.findUniqueOrThrow({ where: { taskID } });
+  });
 }

@@ -8,7 +8,12 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev"
+    "prisma:generate:fresh": "prisma generate --schema prisma/fresh/schema.prisma",
+    "prisma:validate:fresh": "prisma validate --schema prisma/fresh/schema.prisma",
+    "prisma:migrate": "node scripts/requireMigrationPath.mjs",
+    "prisma:migrate:fresh": "prisma migrate deploy --schema prisma/fresh/schema.prisma",
+    "prisma:status:fresh": "prisma migrate status --schema prisma/fresh/schema.prisma",
+    "prisma:migrate:legacy": "node scripts/legacyMigrationBlocked.mjs"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

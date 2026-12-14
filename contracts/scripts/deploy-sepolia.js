@@ -4,6 +4,7 @@ dotenv.config();
 import { ethers } from "ethers";
 import fs from "fs/promises";
 import path from "path";
+import { getRewardTimingConfig } from "./rewardTiming.mjs";
 
 function updateEnvVar(content, key, value) {
   const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -37,8 +38,7 @@ async function main() {
   const bal = await provider.getBalance(deployer);
   console.log(`Deploying strict M7 stack to Sepolia as ${deployer} (${ethers.formatEther(bal)} ETH)`);
 
-  const scoreRevealWindowSec = Number(process.env.REWARD_SCORE_REVEAL_WINDOW_SEC || 86400);
-  const disputeGraceSec = Number(process.env.REWARD_DISPUTE_GRACE_SEC || 86400);
+  const { scoreRevealWindowSec, disputeGraceSec } = getRewardTimingConfig();
   const aggregatorShareBps = Number(process.env.REWARD_AGGREGATOR_SHARE_BPS || 1000);
 
   const cwd = process.cwd();

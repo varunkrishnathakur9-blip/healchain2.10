@@ -2,6 +2,7 @@ import { ethers } from "ethers";
 import fs from "fs/promises";
 import path from "path";
 import { configuredBackendPublisherAddress } from "./publisherConfig.mjs";
+import { getRewardTimingConfig } from "./rewardTiming.mjs";
 
 const LOCAL_RPC_URL = process.env.RPC_URL || "http://127.0.0.1:7545";
 
@@ -84,8 +85,7 @@ async function main() {
   const deployer = await wallet.getAddress();
   console.log(`Deployer: ${deployer}`);
 
-  const scoreRevealWindowSec = Number(process.env.REWARD_SCORE_REVEAL_WINDOW_SEC || 86400);
-  const disputeGraceSec = Number(process.env.REWARD_DISPUTE_GRACE_SEC || 86400);
+  const { scoreRevealWindowSec, disputeGraceSec } = getRewardTimingConfig();
   const aggregatorShareBps = Number(process.env.REWARD_AGGREGATOR_SHARE_BPS || 1000);
 
   const escrowArtifact = await readArtifact("HealChainEscrow", cwd);

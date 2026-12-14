@@ -226,8 +226,8 @@ class BackendSender:
             logger.error(f"[BackendSender] Error publishing payload: {e}")
             return False
 
-    def _create_publish_auth_proof(self, task_id: str) -> Dict[str, str]:
-        """Obtain and EIP-191 sign a one-time proof as this task's aggregator wallet."""
+    def _create_wallet_auth_proof(self, action: str, resource: str) -> Dict[str, str]:
+        """Obtain and EIP-191 sign a one-time proof for this task's aggregator wallet."""
         try:
             scalar = self.task_config.aggregator_private_scalar
             private_key = scalar.to_bytes(32, byteorder="big")
@@ -243,8 +243,8 @@ class BackendSender:
             f"{self.base_url}/auth/nonce",
             json={
                 "address": address,
-                "action": "aggregator.publish",
-                "resource": task_id,
+                "action": action,
+                "resource": resource,
             },
             timeout=self._http_timeout,
         )
@@ -263,8 +263,8 @@ class BackendSender:
         expected_prefix = (
             "HealChain Authentication\n"
             f"Address: {address.lower()}\n"
-            "Action: aggregator.publish\n"
-            f"Resource: {task_id}\n"
+            f"Action: {action}\n"
+            f"Resource: {resource}\n"
             "Nonce: "
         )
         if not message.startswith(expected_prefix):
@@ -283,22 +283,30 @@ class BackendSender:
             raise RuntimeError("Unable to sign M6 wallet authentication message") from exc
         return {"address": address, "message": message, "signature": signature}
 
-    def reset_round(self, model_link: str | None = None) -> bool:
+    def _create_publish_auth_proof(self, task_id: str) -> Dict[str, str]:
+        return self._create_wallet_auth_proof("aggregator.publish", task_id)
+
+    def reset_round(self, expected_round: int, model_link: str | None = None) -> bool:
         """
         Trigger a new FL round in the backend (Algorithm 4 lines 35-40).
         - Increments round counter
         - Clears old gradients
         """
         endpoint = f"{self.base_url}/aggregator/{self.task_id}/reset-round"
-        payload = {}
+        resource = f"{self.task_id}:round:{expected_round}"
+        payload = {"expectedRound": expected_round}
         if isinstance(model_link, str) and model_link.strip():
             payload["modelLink"] = model_link.strip()
 
         for attempt in range(self._round_reset_retry_count):
             try:
+                request_payload = {
+                    **payload,
+                    **self._create_wallet_auth_proof("aggregator.reset-round", resource),
+                }
                 resp = requests.post(
                     endpoint,
-                    json=payload if payload else None,
+                    json=request_payload,
                     timeout=self._http_timeout,
                 )
                 if resp.status_code == 200:
@@ -307,6 +315,13 @@ class BackendSender:
                         f"for {self.task_id} (attempt {attempt + 1}/{self._round_reset_retry_count})"
                     )
                     return True
+
+                if 400 <= resp.status_code < 500:
+                    logger.warning(
+                        "[BackendSender] Round reset rejected "
+                        f"(status={resp.status_code}); not retrying a non-transient request"
+                    )
+                    return False
 
                 logger.warning(
                     "[BackendSender] Round reset failed "
