@@ -9,6 +9,7 @@ import { useAccount, useConnect, useDisconnect, useSignMessage } from 'wagmi';
 import { injected } from 'wagmi/connectors';
 import { useCallback } from 'react';
 import { parseError, ERROR_CODES } from '@/lib/errors';
+import { authAPI, type WalletAuthProof } from '@/lib/api';
 
 export function useWallet() {
   const { address, isConnected, chainId } = useAccount();
@@ -32,7 +33,7 @@ export function useWallet() {
   };
 
   // Sign message for backend authentication
-  const signMessage = async (message: string): Promise<string> => {
+  const signMessage = useCallback(async (message: string): Promise<string> => {
     if (!isConnected) {
       throw new Error(parseError(new Error(ERROR_CODES.WALLET_NOT_CONNECTED)).message);
     }
@@ -43,12 +44,17 @@ export function useWallet() {
       const parsed = parseError(error);
       throw new Error(parsed.message);
     }
-  };
+  }, [isConnected, signMessageAsync]);
 
-  // Create authentication message (memoized to prevent recreation)
-  const createAuthMessage = useCallback((address: string, timestamp: number = Date.now()): string => {
-    return `HealChain Authentication\nAddress: ${address}\nTimestamp: ${timestamp}`;
-  }, []);
+  // Request a server-issued, action/resource-bound single-use nonce, then sign it.
+  const createAuthProof = useCallback(async (walletAddress: string, action: string, resource: string): Promise<WalletAuthProof> => {
+    if (!isConnected) {
+      throw new Error(parseError(new Error(ERROR_CODES.WALLET_NOT_CONNECTED)).message);
+    }
+    const { message } = await authAPI.issueNonce(walletAddress, action, resource);
+    const signature = await signMessage(message);
+    return { address: walletAddress, message, signature };
+  }, [isConnected, signMessage]);
 
   return {
     address,
@@ -57,7 +63,7 @@ export function useWallet() {
     connectWallet,
     disconnect,
     signMessage,
-    createAuthMessage,
+    createAuthProof,
     isConnecting,
     isSigning,
   };

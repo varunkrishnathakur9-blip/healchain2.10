@@ -24,7 +24,7 @@ interface PublishTaskFormProps {
 }
 
 export default function PublishTaskForm({ onSuccess }: PublishTaskFormProps) {
-  const { address, isConnected, signMessage, createAuthMessage } = useWallet();
+  const { address, isConnected, createAuthProof } = useWallet();
   const { chainId } = useAccount();
   const { publishTask, hash, isPending, isConfirming, isConfirmed, receipt, receiptError } = useContract();
   const publicClient = usePublicClient();
@@ -237,14 +237,12 @@ export default function PublishTaskForm({ onSuccess }: PublishTaskFormProps) {
       setEscrowLocked(true); // Prevent duplicate calls
       // Note: backendCreationAttempted is already set to true in useEffect before calling this function
       
-      // Sign message for backend
+      // Sign a server-issued single-use nonce for the backend task-creation action.
       console.log('[DEBUG] Requesting signature for backend authentication...');
-      const message = createAuthMessage(address);
-      console.log('[DEBUG] Message to sign:', message);
-      
+      let message: string;
       let signature: string;
       try {
-        signature = await signMessage(message);
+        ({ message, signature } = await createAuthProof(address, 'task.create', formData.taskID));
         console.log('[DEBUG] Signature received:', signature.substring(0, 20) + '...');
       } catch (sigError: any) {
         console.error('[DEBUG] Signature error:', sigError);

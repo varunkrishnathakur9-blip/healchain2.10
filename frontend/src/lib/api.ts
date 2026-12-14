@@ -19,12 +19,18 @@ const api: AxiosInstance = axios.create({
 // Add request interceptor for debugging
 api.interceptors.request.use(
   (config) => {
+    const loggedData = config.data ? { ...config.data } : undefined;
+    if (loggedData) {
+      for (const sensitiveField of ['message', 'signature', 'submissionAuth']) {
+        if (loggedData[sensitiveField]) loggedData[sensitiveField] = '[REDACTED]';
+      }
+    }
     console.log('[API] Request:', {
       method: config.method?.toUpperCase(),
       url: config.url,
       baseURL: config.baseURL,
       fullURL: `${config.baseURL}${config.url}`,
-      data: config.data ? { ...config.data, signature: config.data.signature ? '[REDACTED]' : undefined } : undefined,
+      data: loggedData,
     });
     return config;
   },
@@ -37,10 +43,13 @@ api.interceptors.request.use(
 // Add response interceptor for error handling
 api.interceptors.response.use(
   (response) => {
+    const responseData = response.config.url?.includes('/auth/nonce')
+      ? { ...response.data, message: response.data?.message ? '[REDACTED]' : undefined }
+      : response.data;
     console.log('[API] Response:', {
       status: response.status,
       url: response.config.url,
-      data: response.data,
+      data: responseData,
     });
     return response;
   },
@@ -219,6 +228,19 @@ export interface VerificationVote {
   createdAt?: string;
 }
 
+export interface WalletAuthProof {
+  address: string;
+  message: string;
+  signature: string;
+}
+
+export const authAPI = {
+  issueNonce: async (address: string, action: string, resource: string) => {
+    const response = await api.post('/auth/nonce', { address, action, resource });
+    return response.data as { message: string; expiresAt: string };
+  },
+};
+
 // Task API
 export const taskAPI = {
   // M1: Create task (escrow must be locked on-chain first)
@@ -270,10 +292,10 @@ export const taskAPI = {
   },
 
   // Update task status (admin)
-  updateStatus: async (taskID: string, status: string, signature: string) => {
+  updateStatus: async (taskID: string, status: string, auth: WalletAuthProof) => {
     const response = await api.put(`/tasks/${taskID}/status`, {
       status,
-      signature,
+      ...auth,
     });
     return response.data;
   },
@@ -331,11 +353,12 @@ export const minerAPI = {
   },
 
   // M3: Submit gradient to aggregator (manual trigger)
-  submitGradient: async (address: string, taskID: string, message: string, signature: string) => {
+  submitGradient: async (address: string, taskID: string, message: string, signature: string, submissionAuth: { message: string; signature: string }) => {
     const response = await api.post(`/miners/${address}/tasks/${taskID}/submit-gradient`, {
       address, // Required by auth middleware
       message,
-      signature
+      signature,
+      submissionAuth,
     });
     return response.data;
   },
@@ -351,6 +374,7 @@ export const aggregatorAPI = {
     encryptedHash: string;
     message: string;
     signature: string;
+    address: string;
   }) => {
     const response = await api.post('/aggregator/submit-update', data);
     return response.data;

@@ -26,7 +26,7 @@ export default function TaskDetailPage() {
   const params = useParams();
   const taskID = params.id as string;
   const { address, isConnected, chainId } = useAccount();
-  const { signMessage, createAuthMessage } = useWallet();
+  const { createAuthProof } = useWallet();
   const { task, loading, error, refresh } = useTask(taskID);
   const { publishTask, revealAccuracy, revealScore, distributeRewards, refundEscrow } = useContract();
   const [showRegisterForm, setShowRegisterForm] = useState(false);
@@ -263,8 +263,7 @@ export default function TaskDetailPage() {
         );
       }
 
-      const message = createAuthMessage(address);
-      const signature = await signMessage(message);
+      const { message, signature } = await createAuthProof(address, 'aggregator.publish', task.taskID);
 
       const result = await aggregatorAPI.publish({
         taskID: task.taskID,
@@ -337,8 +336,7 @@ export default function TaskDetailPage() {
     setClearGradientsMessage(null);
 
     try {
-      const message = createAuthMessage(address);
-      const signature = await signMessage(message);
+      const { message, signature } = await createAuthProof(address, 'aggregator.clear-gradients', task.taskID);
       const result = await aggregatorAPI.clearGradients(task.taskID, address, message, signature);
 
       setClearGradientsMessage(

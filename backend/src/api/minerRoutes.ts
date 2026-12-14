@@ -21,7 +21,7 @@ const router = Router();
 router.post(
   "/register",
   requireFields(["taskID", "address", "proof", "message", "signature"]), // proof is now required
-  requireWalletAuth,
+  requireWalletAuth("miner.register"),
   async (req, res, next) => {
     try {
       const { taskID, address, publicKey, stake, proof, flClientUrl } = req.body;
@@ -271,7 +271,7 @@ router.get(
  */
 router.post(
   "/:address/tasks/:taskID/start-training",
-  requireWalletAuth,
+  requireWalletAuth("miner.start-training", (req) => `${req.params.taskID}:${req.params.address.toLowerCase()}`),
   async (req, res, next) => {
     try {
       const { address, taskID } = req.params;
@@ -340,7 +340,7 @@ router.get(
  */
 router.post(
   "/:address/tasks/:taskID/submit-gradient",
-  requireWalletAuth,
+  requireWalletAuth("miner.submit-gradient-trigger", (req) => `${req.params.taskID}:${req.params.address.toLowerCase()}`),
   async (req, res, next) => {
     try {
       const { address, taskID } = req.params;
@@ -355,9 +355,13 @@ router.post(
       // Pass wallet auth signature to FL client service so it can authenticate with backend
       const walletAuth = {
         address: verifiedAddress,
-        message: req.body.message,
-        signature: req.body.signature
+        message: req.body.submissionAuth?.message,
+        signature: req.body.submissionAuth?.signature
       };
+
+      if (typeof req.body.submissionAuth?.message !== "string" || typeof req.body.submissionAuth?.signature !== "string") {
+        return res.status(400).json({ error: "A separate submission authentication proof is required" });
+      }
 
       const result = await triggerSubmission(taskID, verifiedAddress, walletAuth);
 

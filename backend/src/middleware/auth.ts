@@ -1,90 +1,105 @@
+import { createHash } from "node:crypto";
 import { Request, Response, NextFunction } from "express";
-import { verifyMessage } from "ethers";
+import { getAddress, verifyMessage } from "ethers";
+import { prisma } from "../config/database.config.js";
 
-/**
- * Wallet authentication middleware
- *
- * Expects:
- *  - address: wallet address (0x...)
- *  - message: signed message
- *  - signature: wallet signature
- *
- * The message SHOULD include:
- *  - taskID
- *  - action
- *  - timestamp / nonce
- */
-export function requireWalletAuth(
-  req: Request,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    // Accept either 'address' or 'publisher' as the wallet address
-    const address = req.body.address || req.body.publisher;
-    const { message, signature } = req.body;
+export const WALLET_AUTH_ACTIONS = [
+  "task.create",
+  "task.update-status",
+  "miner.register",
+  "miner.start-training",
+  "miner.submit-gradient-trigger",
+  "aggregator.submit-update",
+  "aggregator.publish",
+  "aggregator.start",
+  "aggregator.list-submissions",
+  "aggregator.get-submission-ciphertext",
+  "aggregator.key-status",
+  "aggregator.clear-gradients",
+] as const;
 
-    if (!address || !message || !signature) {
-      return res.status(401).json({
-        error: "Missing wallet authentication fields",
-        details: { hasAddress: !!address, hasMessage: !!message, hasSignature: !!signature }
-      });
-    }
+export type WalletAuthAction = typeof WALLET_AUTH_ACTIONS[number];
 
-    // Verify message signature using ethers (EIP-191 personal sign format)
-    // ethers.verifyMessage automatically handles the message encoding (EIP-191)
-    let recovered: string;
+export function normalizeWalletAddress(address: string): string {
+  return getAddress(address).toLowerCase();
+}
+
+export function buildWalletAuthMessage(address: string, action: string, resource: string, nonce: string): string {
+  return `HealChain Authentication\nAddress: ${address}\nAction: ${action}\nResource: ${resource}\nNonce: ${nonce}`;
+}
+
+export function hashWalletAuthNonce(nonce: string): string {
+  return createHash("sha256").update(nonce, "utf8").digest("hex");
+}
+
+type ResourceResolver = (req: Request) => string | undefined;
+
+export function requireWalletAuth(action: WalletAuthAction, resourceResolver: ResourceResolver = (req) => {
+  const value = req.params.taskID ?? req.body?.taskID;
+  return typeof value === "string" ? value : undefined;
+}) {
+  return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      // Ensure message is a string (not object or other type)
-      const messageStr = typeof message === 'string' ? message : String(message);
-      
-      // Ensure signature is a string with 0x prefix if needed
-      let signatureStr = typeof signature === 'string' ? signature : String(signature);
-      
-      // verifyMessage expects signature with 0x prefix (ethers format)
-      if (!signatureStr.startsWith('0x')) {
-        signatureStr = '0x' + signatureStr;
+      const addressValue = req.body?.address ?? req.body?.publisher;
+      const { message, signature } = req.body ?? {};
+      const resource = resourceResolver(req);
+      if (typeof addressValue !== "string" || typeof message !== "string" || typeof signature !== "string" || !resource) {
+        return res.status(401).json({ error: "Missing wallet authentication fields" });
       }
-      
-      recovered = verifyMessage(messageStr, signatureStr);
-    } catch (verifyError: any) {
-      console.error(`[requireWalletAuth] Signature verification failed:`, {
-        error: verifyError.message,
-        errorStack: verifyError.stack,
-        messageType: typeof message,
-        messageLength: typeof message === 'string' ? message.length : 'N/A',
-        messagePreview: typeof message === 'string' ? message.substring(0, 100).replace(/\n/g, '\\n') : String(message).substring(0, 100),
-        signatureType: typeof signature,
-        signaturePreview: typeof signature === 'string' ? signature.substring(0, 30) : String(signature).substring(0, 30),
-        address
+
+      let address: string;
+      try {
+        address = normalizeWalletAddress(addressValue);
+      } catch {
+        return res.status(401).json({ error: "Invalid wallet authentication" });
+      }
+
+      const match = /^HealChain Authentication\nAddress: (0x[0-9a-fA-F]{40})\nAction: ([a-z.-]+)\nResource: ([^\r\n]{1,256})\nNonce: ([0-9a-fA-F]{64})$/.exec(message);
+      if (!match) return res.status(401).json({ error: "Invalid wallet authentication" });
+
+      const [, messageAddress, messageAction, messageResource, nonce] = match;
+      const nonceHash = hashWalletAuthNonce(nonce.toLowerCase());
+      let normalizedMessageAddress: string;
+      try {
+        normalizedMessageAddress = normalizeWalletAddress(messageAddress);
+      } catch {
+        return res.status(401).json({ error: "Invalid wallet authentication" });
+      }
+      const now = new Date();
+      const issued = await prisma.walletAuthNonce.findUnique({ where: { nonceHash } });
+      if (!issued || issued.address !== address || issued.action !== action || issued.resource !== resource ||
+          issued.expiresAt <= now || issued.consumedAt !== null ||
+          normalizedMessageAddress !== address || messageAction !== action || messageResource !== resource) {
+        return res.status(401).json({ error: "Invalid or expired wallet authentication" });
+      }
+
+      let recovered: string;
+      try {
+        recovered = normalizeWalletAddress(verifyMessage(message, signature));
+      } catch {
+        return res.status(401).json({ error: "Invalid wallet authentication" });
+      }
+      if (recovered !== address) return res.status(401).json({ error: "Invalid wallet authentication" });
+
+      // Compare-and-set makes nonce consumption single-use under concurrent requests.
+      const consumedAt = new Date();
+      const consumed = await prisma.walletAuthNonce.updateMany({
+        where: {
+          nonceHash,
+          address,
+          action,
+          resource,
+          expiresAt: { gt: consumedAt },
+          consumedAt: null,
+        },
+        data: { consumedAt },
       });
-      return res.status(401).json({
-        error: "Wallet authentication failed",
-        details: `Signature verification error: ${verifyError.message}`,
-        hint: "The message or signature format may be incorrect. Ensure the message matches exactly what was signed."
-      });
+      if (consumed.count !== 1) return res.status(401).json({ error: "Invalid or expired wallet authentication" });
+
+      (req as any).walletAddress = recovered;
+      return next();
+    } catch (error) {
+      return next(error);
     }
-
-    if (recovered.toLowerCase() !== address.toLowerCase()) {
-      console.error(`[requireWalletAuth] Address mismatch:`, {
-        expected: address.toLowerCase(),
-        recovered: recovered.toLowerCase()
-      });
-      return res.status(401).json({
-        error: "Invalid wallet signature",
-        details: `Address mismatch: expected ${address.toLowerCase()}, recovered ${recovered.toLowerCase()}`
-      });
-    }
-
-    // Attach verified address for downstream usage
-    (req as any).walletAddress = recovered;
-
-    next();
-  } catch (err: any) {
-    console.error(`[requireWalletAuth] Unexpected error:`, err);
-    return res.status(401).json({
-      error: "Wallet authentication failed",
-      details: err?.message || 'Unknown error'
-    });
-  }
+  };
 }

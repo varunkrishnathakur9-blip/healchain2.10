@@ -6,6 +6,7 @@ import minerRoutes from "./api/minerRoutes.js";
 import aggregatorRoutes from "./api/aggregatorRoutes.js";
 import rewardRoutes from "./api/rewardRoutes.js";
 import verificationRoutes from "./api/verificationRoutes.js";
+import authRoutes from "./api/authRoutes.js";
 import { AppError } from "./utils/errors.js";
 
 export const app = express();
@@ -27,6 +28,7 @@ app.use("/miners", minerRoutes);
 app.use("/aggregator", aggregatorRoutes);
 app.use("/rewards", rewardRoutes);
 app.use("/verification", verificationRoutes);
+app.use("/auth", authRoutes);
 
 // Basic error handler
 app.use(

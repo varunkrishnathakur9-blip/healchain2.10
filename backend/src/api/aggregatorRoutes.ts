@@ -38,7 +38,7 @@ router.post(
     "message",
     "signature"
   ]),
-  requireWalletAuth,
+  requireWalletAuth("aggregator.submit-update"),
   async (req, res, next) => {
     try {
       await submitGradient({
@@ -134,7 +134,7 @@ router.post(
 router.post(
   "/publish",
   requireFields(["taskID", "address", "message", "signature"]),
-  requireWalletAuth,
+  requireWalletAuth("aggregator.publish"),
   async (req, res, next) => {
     try {
       const { taskID } = req.body;
@@ -292,7 +292,7 @@ router.get(
  */
 router.post(
   "/:taskID/start",
-  requireWalletAuth,
+  requireWalletAuth("aggregator.start"),
   async (req, res, next) => {
     try {
       const { taskID } = req.params;
@@ -513,7 +513,7 @@ router.get(
  */
 router.post(
   "/:taskID/submissions",
-  requireWalletAuth,
+  requireWalletAuth("aggregator.list-submissions"),
   async (req, res, next) => {
     try {
       const { taskID } = req.params;
@@ -629,7 +629,7 @@ router.post(
  */
 router.post(
   "/:taskID/submissions/:gradientID",
-  requireWalletAuth,
+  requireWalletAuth("aggregator.get-submission-ciphertext", (req) => `${req.params.taskID}:${req.params.gradientID}`),
   async (req, res, next) => {
     try {
       const { taskID, gradientID } = req.params;
@@ -729,7 +729,7 @@ router.post(
  */
 router.post(
   "/:taskID/key-status",
-  requireWalletAuth,
+  requireWalletAuth("aggregator.key-status"),
   async (req, res, next) => {
     try {
       const { taskID } = req.params;
@@ -881,7 +881,7 @@ router.post(
  */
 router.post(
   "/:taskID/admin/clear-gradients",
-  requireWalletAuth,
+  requireWalletAuth("aggregator.clear-gradients"),
   async (req, res, next) => {
     try {
       const { taskID } = req.params;

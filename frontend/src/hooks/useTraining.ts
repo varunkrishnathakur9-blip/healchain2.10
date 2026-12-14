@@ -26,7 +26,7 @@ export function useTraining(taskID: string | null) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [status, setStatus] = useState<TrainingStatus | null>(null);
-  const { address, signMessage, createAuthMessage, isConnected } = useWallet();
+  const { address, createAuthProof, isConnected } = useWallet();
 
   // Start training for a task
   const startTraining = useCallback(
@@ -40,8 +40,7 @@ export function useTraining(taskID: string | null) {
 
       try {
         // Create authentication message
-        const message = createAuthMessage(address);
-        const signature = await signMessage(message);
+        const { message, signature } = await createAuthProof(address, 'miner.start-training', `${taskID}:${address.toLowerCase()}`);
 
         // Trigger training (API expects: address, taskID, message, signature)
         try {
@@ -105,7 +104,7 @@ export function useTraining(taskID: string | null) {
         setLoading(false);
       }
     },
-    [address, isConnected, taskID, signMessage, createAuthMessage]
+    [address, isConnected, taskID, createAuthProof]
   );
 
   // Fetch training status
@@ -152,12 +151,15 @@ export function useTraining(taskID: string | null) {
 
       try {
         // Create authentication message
-        const message = createAuthMessage(address);
-        const signature = await signMessage(message);
+        const triggerAuth = await createAuthProof(address, 'miner.submit-gradient-trigger', `${taskID}:${address.toLowerCase()}`);
+        const submissionAuth = await createAuthProof(address, 'aggregator.submit-update', taskID);
 
         // Submit gradient (API expects: address, taskID, message, signature)
         try {
-          const result = await minerAPI.submitGradient(address, taskID, message, signature);
+          const result = await minerAPI.submitGradient(address, taskID, triggerAuth.message, triggerAuth.signature, {
+            message: submissionAuth.message,
+            signature: submissionAuth.signature,
+          });
 
           if (result.success) {
             // Refresh status to get updated submission info
@@ -206,7 +208,7 @@ export function useTraining(taskID: string | null) {
         setLoading(false);
       }
     },
-    [address, isConnected, taskID, signMessage, createAuthMessage, fetchStatus]
+    [address, isConnected, taskID, createAuthProof, fetchStatus]
   );
 
   return {

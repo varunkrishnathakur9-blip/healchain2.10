@@ -109,6 +109,19 @@ model Gradient {
   @@unique([taskID, minerAddress, round])
 }
 
+model WalletAuthNonce {
+  id        String    @id @default(cuid())
+  nonceHash String    @unique
+  address   String
+  action    String
+  resource  String
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([address, action, resource, expiresAt])
+}
+
 model Block {
   id        String      @id @default(cuid())
   taskID    String      @unique

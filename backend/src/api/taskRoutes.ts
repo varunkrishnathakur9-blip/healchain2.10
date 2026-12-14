@@ -16,7 +16,7 @@ const router = Router();
 router.post(
   "/create",
   requireFields(["taskID", "publisher", "publisherPublicKey", "accuracy", "deadline", "commitHash", "nonceTP", "escrowTxHash", "message", "signature"]),
-  requireWalletAuth,
+  requireWalletAuth("task.create"),
   async (req, res, next) => {
     try {
       const {
@@ -183,7 +183,7 @@ router.get("/", async (req, res, next) => {
 router.put(
   "/:taskID/status",
   requireFields(["status"]),
-  requireWalletAuth,
+  requireWalletAuth("task.update-status"),
   async (req, res, next) => {
     try {
       const { taskID } = req.params;

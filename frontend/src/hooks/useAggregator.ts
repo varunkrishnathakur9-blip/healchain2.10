@@ -63,7 +63,7 @@ export function useAggregator(taskID: string | null) {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [loadingKeyStatus, setLoadingKeyStatus] = useState(false);
   const [loadingSubmissions, setLoadingSubmissions] = useState(false);
-  const { address, signMessage, createAuthMessage, isConnected } = useWallet();
+  const { address, createAuthProof, isConnected } = useWallet();
 
   // Fetch aggregator status (defined first to avoid initialization order issues)
   const fetchStatus = useCallback(async () => {
@@ -92,8 +92,7 @@ export function useAggregator(taskID: string | null) {
 
       try {
         // Create authentication message
-        const message = createAuthMessage(address);
-        const signature = await signMessage(message);
+        const { message, signature } = await createAuthProof(address, 'aggregator.start', taskID);
 
         // Trigger aggregation
         const result = await aggregatorAPI.startAggregation(taskID, address, message, signature);
@@ -136,7 +135,7 @@ export function useAggregator(taskID: string | null) {
         setLoading(false);
       }
     },
-    [address, isConnected, taskID, signMessage, createAuthMessage, fetchStatus]
+    [address, isConnected, taskID, createAuthProof, fetchStatus]
   );
 
   // Fetch key derivation status (Algorithm 2)
@@ -154,8 +153,7 @@ export function useAggregator(taskID: string | null) {
     setError(null); // Clear previous errors
     try {
       // Create authentication message for wallet auth
-      const message = createAuthMessage(address);
-      const signature = await signMessage(message);
+      const { message, signature } = await createAuthProof(address, 'aggregator.key-status', taskID);
       
       const keyStatusData = await aggregatorAPI.getKeyStatus(taskID, address, message, signature);
       setKeyStatus(keyStatusData);
@@ -181,7 +179,7 @@ export function useAggregator(taskID: string | null) {
     } finally {
       setLoadingKeyStatus(false);
     }
-  }, [taskID, isConnected, address, signMessage, createAuthMessage, loadingKeyStatus]);
+  }, [taskID, isConnected, address, createAuthProof, loadingKeyStatus]);
 
   // Fetch submissions (Algorithm 3)
   const fetchSubmissions = useCallback(async () => {
@@ -198,8 +196,7 @@ export function useAggregator(taskID: string | null) {
     setError(null); // Clear previous errors
     try {
       // Create authentication message for wallet auth
-      const message = createAuthMessage(address);
-      const signature = await signMessage(message);
+      const { message, signature } = await createAuthProof(address, 'aggregator.list-submissions', taskID);
       
       const submissionsData = await aggregatorAPI.getSubmissions(taskID, address, message, signature);
       setSubmissions(submissionsData || []);
@@ -226,7 +223,7 @@ export function useAggregator(taskID: string | null) {
     } finally {
       setLoadingSubmissions(false);
     }
-  }, [taskID, isConnected, address, signMessage, createAuthMessage, loadingSubmissions]);
+  }, [taskID, isConnected, address, createAuthProof, loadingSubmissions]);
 
   // Load ciphertext for a single submission on demand (dashboard expansion)
   const loadCiphertextForSubmission = useCallback(
@@ -236,8 +233,7 @@ export function useAggregator(taskID: string | null) {
       }
 
       try {
-        const message = createAuthMessage(address);
-        const signature = await signMessage(message);
+        const { message, signature } = await createAuthProof(address, 'aggregator.get-submission-ciphertext', `${taskID}:${submissionId}`);
 
         const fullSubmission = await aggregatorAPI.getSubmissionCiphertext(
           taskID,
@@ -263,7 +259,7 @@ export function useAggregator(taskID: string | null) {
         // Do not propagate error to global error state; this is a best-effort enhancement
       }
     },
-    [taskID, isConnected, address, signMessage, createAuthMessage]
+    [taskID, isConnected, address, createAuthProof]
   );
 
   // Use refs to store latest function versions to avoid stale closures without causing infinite loops

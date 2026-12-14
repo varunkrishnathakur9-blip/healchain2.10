@@ -12,7 +12,7 @@ import { useWallet } from './useWallet';
 export function useMiner() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  const { address, signMessage, createAuthMessage, isConnected } = useWallet();
+  const { address, createAuthProof, isConnected } = useWallet();
 
   // M2: Register as miner for a task
   // Algorithm 2: Requires miner proof (IPFS link or system proof) and public key (recommended)
@@ -31,8 +31,7 @@ export function useMiner() {
 
       try {
         // Create authentication message
-        const message = createAuthMessage(address);
-        const signature = await signMessage(message);
+        const { message, signature } = await createAuthProof(address, 'miner.register', taskID);
 
         // Register miner with proof and public key (Algorithm 2 requirement)
         const result = await minerAPI.register({
@@ -53,7 +52,7 @@ export function useMiner() {
         setLoading(false);
       }
     },
-    [address, isConnected, signMessage, createAuthMessage]
+    [address, isConnected, createAuthProof]
   );
 
   return {
