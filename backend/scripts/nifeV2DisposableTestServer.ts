@@ -28,6 +28,7 @@ await prisma.task.create({
     maxMiners: seed.miners.length,
     currentRound: 1,
     targetAccuracy: 0.8,
+    initialModelLink: seed.initialModelLink ?? null,
     miners: {
       create: seed.miners.map((miner: any) => ({
         address: miner.address,

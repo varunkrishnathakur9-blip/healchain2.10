@@ -1,5 +1,5 @@
 # HealChain Aggregator - Model Update
-# W_t + Δ
+# W_t - Δ
 
 """
 HealChain Aggregator – Model Update Logic
@@ -43,7 +43,7 @@ def apply_model_update(
     Apply aggregated gradient update to the global model.
 
     Update rule:
-        W_{t+1} = W_t + η · Δ
+        W_{t+1} = W_t - η · Δ
 
     Parameters:
     -----------
@@ -99,7 +99,10 @@ def apply_model_update(
     # ------------------------------------------------------------
     new_weights = []
     for w, delta in zip(weights, aggregate_update):
-        new_w = w + learning_rate * delta
+        # FL-client serializes initial_weights - trained_weights. For an SGD
+        # step, that is +η∇L, so applying it to the global model requires a
+        # subtraction to follow the descent direction.
+        new_w = w - learning_rate * delta
         new_weights.append(new_w)
 
     # ------------------------------------------------------------

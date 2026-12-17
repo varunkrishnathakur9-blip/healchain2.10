@@ -54,6 +54,7 @@ def _wallet_sign(account, message: str) -> str:
 def _new_fixture(
     tmp_path: Path, task_id: str = "nife-v2-test-task",
     submission_window_seconds: int = 300, defer_authority_writes: bool = False,
+    total_size: int = 4,
 ):
     publisher_wallet, _ = _wallet()
     aggregator_wallet, _ = _wallet()
@@ -134,7 +135,7 @@ def _new_fixture(
         "aggregatorNifePublicKey": public_point(aggregator_nife),
         "aggregatorTransportPublicKey": public_point(aggregator_transport),
         "participants": participant_roster,
-        "totalSize": 4,
+        "totalSize": total_size,
         "quantizationScale": 1_000_000,
         "minCoordinateContributors": 2,
         "weights": weights,

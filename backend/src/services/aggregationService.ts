@@ -122,7 +122,12 @@ export async function submitCandidate(
     }
   }
 
-  if (typeof modelHash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(modelHash) ||
+  // The aggregator's existing candidate builder emits a SHA-256 digest as
+  // 64 lowercase hex characters without an Ethereum-style prefix.  Keep that
+  // signed candidate representation intact while also accepting prefixed
+  // digests used by API callers.  Both forms are exactly 32 bytes; M6 converts
+  // either form to bytes32 after the candidate signature has been verified.
+  if (typeof modelHash !== "string" || !/^(?:0x)?[0-9a-fA-F]{64}$/.test(modelHash) ||
       typeof metadata.modelLink !== "string" || metadata.modelLink.trim().length === 0 ||
       typeof metadata.candidateHash !== "string" || !/^(?:0x)?[0-9a-fA-F]{64}$/.test(metadata.candidateHash) ||
       typeof metadata.signatureA !== "string" || typeof metadata.candidateTimestamp !== "bigint" || metadata.candidateTimestamp <= 0n) {

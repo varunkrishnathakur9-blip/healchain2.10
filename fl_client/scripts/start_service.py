@@ -691,7 +691,7 @@ def submit_gradient():
                     "miner_address": miner_address,
                     "backend_url": backend_url,
                     "status_code": response.status_code,
-                    "success": response.status_code == 200,
+                    "success": response.status_code in {200, 201},
                     "request_size_bytes": request_size_bytes,
                     "request_size_error": request_size_error,
                     "timeout_sec": submit_timeout_sec if submit_timeout_sec is not None else "infinite",
@@ -717,10 +717,12 @@ def submit_gradient():
             raise
         
         print(f"[M3] Backend response status: {response.status_code}")
-        if response.status_code != 200:
+        # The legacy route returns 200; the NIFE v2 route returns 201 after
+        # creating its submission. Both are successful persisted submissions.
+        if response.status_code not in {200, 201}:
             print(f"[M3] Backend response body: {response.text}")
 
-        if response.status_code == 200:
+        if response.status_code in {200, 201}:
             result = response.json()
             
             # Update training status with submission info

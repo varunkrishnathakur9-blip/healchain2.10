@@ -621,6 +621,9 @@ export async function getTaskById(taskID: string) {
     taskID: task.taskID,
     protocolVersion: task.protocolVersion,
     nifeV2Session: task.nifeV2Sessions.find((session) => session.round === task.currentRound)?.descriptor ?? null,
+    nifeV2SessionStatus: task.protocolVersion === "nife_p256_coord_v2"
+      ? task.nifeV2Sessions.find((session) => session.round === task.currentRound)?.status ?? "NOT_AUTHORIZED"
+      : null,
     publisher: task.publisher,
     publisherPublicKey: task.publisherPublicKey,
     commitHash: task.commitHash,

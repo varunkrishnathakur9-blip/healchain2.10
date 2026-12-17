@@ -135,6 +135,8 @@ api.interceptors.response.use(
 // Types
 export interface Task {
   taskID: string;
+  protocolVersion?: string;
+  nifeV2SessionStatus?: string | null;
   publisher: string;
   deadline: string | number;
   status: string; // CREATED, OPEN, COMMIT_CLOSED, REVEAL_OPEN, REVEAL_CLOSED, AGGREGATING, VERIFIED, REWARDED, CANCELLED

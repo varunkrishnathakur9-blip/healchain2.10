@@ -34,6 +34,7 @@ export default function PublishTaskForm({ onSuccess }: PublishTaskFormProps) {
   const backendCreationAttempted = useRef(false); // Track if we've already attempted backend creation
   const [formData, setFormData] = useState({
     taskID: '',
+    protocolVersion: 'nddfe_sparse_v1',
     requiredAccuracy: '',
     rewardETH: '',
     deadline: '',
@@ -274,6 +275,7 @@ export default function PublishTaskForm({ onSuccess }: PublishTaskFormProps) {
       // Create task in backend with escrow transaction hash
       const requestData = {
         taskID: formData.taskID,
+        protocolVersion: formData.protocolVersion,
         publisher: address,
         publisherPublicKey: formData.publisherPublicKey.trim(),
         address: address,
@@ -553,6 +555,26 @@ export default function PublishTaskForm({ onSuccess }: PublishTaskFormProps) {
           </div>
 
           <div>
+            <label htmlFor="protocolVersion" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Aggregation protocol
+            </label>
+            <select
+              id="protocolVersion"
+              value={formData.protocolVersion}
+              onChange={(e) => setFormData({ ...formData, protocolVersion: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+            >
+              <option value="nddfe_sparse_v1">Legacy sparse (nddfe_sparse_v1)</option>
+              <option value="nife_p256_coord_v2">NIFE v2 (nife_p256_coord_v2, operator setup required)</option>
+            </select>
+            {formData.protocolVersion === 'nife_p256_coord_v2' && (
+              <p className="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
+                NIFE v2 is opt-in. After task creation, the publisher must complete TP-client enrollment and approve the selected aggregator session before miners train. Session and final accepted-set approvals remain in the TP-client operator workflow; do not put the publisher P-256 private key in this browser.
+              </p>
+            )}
+          </div>
+
+          <div>
             <label htmlFor="requiredAccuracy" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Required Accuracy (%)
             </label>
@@ -697,7 +719,9 @@ export default function PublishTaskForm({ onSuccess }: PublishTaskFormProps) {
 
           <div>
             <label htmlFor="publisherPublicKey" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Publisher Public Key (EC) <span className="text-red-500">*</span>
+              {formData.protocolVersion === 'nife_p256_coord_v2'
+                ? 'Publisher P-256 authority public key'
+                : 'Publisher Public Key (EC)'} <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
