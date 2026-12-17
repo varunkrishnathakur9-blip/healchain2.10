@@ -32,7 +32,8 @@ router.post(
         initialModelLink,
         validationDataLink,
         minMiners,
-        maxMiners
+        maxMiners,
+        protocolVersion
       } = req.body;
 
       // Validate commitHash and nonceTP are provided
@@ -69,7 +70,8 @@ router.post(
         initialModelLink,  // L: Initial model link (Algorithm 1)
         validationDataLink, // Validation dataset link for strict runtime evaluation
         minMiners ? parseInt(minMiners.toString()) : undefined,  // Min miners (optional, defaults to 3)
-        maxMiners ? parseInt(maxMiners.toString()) : undefined   // Max miners (optional, defaults to 5)
+        maxMiners ? parseInt(maxMiners.toString()) : undefined,  // Max miners (optional, defaults to 5)
+        protocolVersion ? String(protocolVersion) : "nddfe_sparse_v1"
       );
 
       res.status(201).json(result);

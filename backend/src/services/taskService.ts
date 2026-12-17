@@ -83,8 +83,12 @@ export async function createTask(
   initialModelLink?: string,  // L: Initial model link (Algorithm 1)
   validationDataLink?: string, // Validation dataset link for strict Algorithm 4 runtime evaluation
   minMiners?: number,  // Minimum miners required for PoS aggregator selection
-  maxMiners?: number   // Maximum miners allowed for PoS aggregator selection
+  maxMiners?: number,   // Maximum miners allowed for PoS aggregator selection
+  protocolVersion: string = "nddfe_sparse_v1"
 ) {
+  if (!["nddfe_sparse_v1", "nife_p256_coord_v2"].includes(protocolVersion)) {
+    throw new Error("Unsupported task protocolVersion");
+  }
   const normalizedPublisherPublicKey = normalizeMinerPublicKey(publisherPublicKey);
 
   // Ensure uniqueness
@@ -446,6 +450,7 @@ export async function createTask(
     const createdTask = await prisma.task.create({
       data: {
         taskID,
+        protocolVersion,
         publisher,
         publisherPublicKey: normalizedPublisherPublicKey,
         commitHash,
@@ -475,6 +480,7 @@ export async function createTask(
 
   return {
     taskID,
+    protocolVersion,
     publisherPublicKey: normalizedPublisherPublicKey,
     commitHash,
     deadline: deadline.toString(),
@@ -536,6 +542,10 @@ export async function getTaskById(taskID: string) {
     where: { taskID },
     include: {
       block: true,
+      nifeV2Sessions: {
+        orderBy: { round: "desc" },
+        take: 1,
+      },
       miners: {
         select: {
           address: true,
@@ -609,6 +619,8 @@ export async function getTaskById(taskID: string) {
   return {
     id: task.id,
     taskID: task.taskID,
+    protocolVersion: task.protocolVersion,
+    nifeV2Session: task.nifeV2Sessions.find((session) => session.round === task.currentRound)?.descriptor ?? null,
     publisher: task.publisher,
     publisherPublicKey: task.publisherPublicKey,
     commitHash: task.commitHash,

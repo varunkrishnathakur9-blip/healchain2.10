@@ -358,27 +358,30 @@ export async function finalizeMiners(taskID: string, overrides: FinalizeMinersOv
   }
   await assertClaim();
 
-  // Step 2: Validate key derivation inputs
-  const canDeriveKey = await validateKeyInputs(taskID);
-  if (!canDeriveKey) {
-    console.warn(`Cannot derive key for task ${taskID}: missing public keys or nonce`);
-    // Continue without key derivation (fallback mode)
-  }
-
-  // Step 3: Derive NDD-FE key (Algorithm 2.2)
+  // Legacy NDD-FE tasks use the historical metadata-derived key path. NIFE v2
+  // receives coordinate keys only from the publisher-operated authority after
+  // its exact accepted-set manifest is finalized; do not derive or deliver a
+  // legacy skFE during v2 M2 finalization.
   let skFE: bigint | null = null;
   let keyDelivered = false;
 
-  if (canDeriveKey) {
-    try {
-      skFE = await deriveFunctionalKey(taskID);
+  if (task.protocolVersion !== "nife_p256_coord_v2") {
+    const canDeriveKey = await validateKeyInputs(taskID);
+    if (!canDeriveKey) {
+      console.warn(`Cannot derive key for task ${taskID}: missing public keys or nonce`);
+      // Continue without key derivation (fallback mode) for legacy tasks only.
+    }
+    if (canDeriveKey) {
+      try {
+        skFE = await deriveFunctionalKey(taskID);
 
-      // Step 4: Secure key delivery (Algorithm 2.3)
-      await deliverFunctionalKey(taskID, aggregatorAddress, skFE);
-      keyDelivered = true;
-    } catch (err) {
-      console.warn(`Key derivation/delivery failed for task ${taskID}:`, err);
-      // Continue without key derivation (fallback: aggregator uses env var)
+        // Step 4: Secure key delivery (Algorithm 2.3)
+        await deliverFunctionalKey(taskID, aggregatorAddress, skFE);
+        keyDelivered = true;
+      } catch (err) {
+        console.warn(`Key derivation/delivery failed for task ${taskID}:`, err);
+        // Continue without key derivation (fallback: aggregator uses env var)
+      }
     }
   }
 

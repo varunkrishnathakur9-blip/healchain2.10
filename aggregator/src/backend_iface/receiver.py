@@ -38,8 +38,9 @@ class BackendReceiver:
     """
 
     def __init__(self, task_id: str | TaskConfiguration):
-        self.task_config = task_id if isinstance(task_id, TaskConfiguration) else None
-        self.task_id = task_id.task_id if isinstance(task_id, TaskConfiguration) else task_id
+        is_task_config = not isinstance(task_id, str) and hasattr(task_id, "task_id")
+        self.task_config = task_id if is_task_config else None
+        self.task_id = task_id.task_id if is_task_config else task_id
         self.base_url = self._load_backend_url()
         import os
         # Use separate connect/read timeout to tolerate very large ciphertext payloads.
@@ -118,6 +119,61 @@ class BackendReceiver:
 
         except Exception as e:
             logger.error(f"[BackendReceiver] Error fetching submissions: {e}")
+            return []
+
+    def fetch_nife_v2_session(self) -> Optional[Dict]:
+        """Retrieve the current v2 descriptor using the selected wallet identity."""
+        endpoint = f"{self.base_url}/aggregator/nife-v2/session/{self.task_id}"
+        try:
+            response = requests.get(
+                endpoint,
+                headers=self._wallet_auth_headers("aggregator.list-submissions", self.task_id),
+                timeout=self._http_timeout,
+            )
+            if response.status_code != 200:
+                logger.warning("[BackendReceiver] NIFE v2 session fetch failed (status=%s)", response.status_code)
+                return None
+            data = response.json()
+            return data if isinstance(data, dict) else None
+        except Exception as exc:
+            logger.error("[BackendReceiver] NIFE v2 session fetch failed: %s", exc)
+            return None
+
+    def fetch_nife_v2_submissions(self) -> List[Dict]:
+        """Fetch opaque v2 envelopes and expose only the normalized relay DTO."""
+        endpoint = f"{self.base_url}/aggregator/nife-v2/submissions/{self.task_id}"
+        try:
+            response = requests.get(
+                endpoint,
+                headers=self._wallet_auth_headers("aggregator.list-submissions", self.task_id),
+                timeout=self._http_timeout,
+            )
+            if response.status_code != 200:
+                logger.warning("[BackendReceiver] NIFE v2 submissions fetch failed (status=%s)", response.status_code)
+                return []
+            rows = response.json()
+            if not isinstance(rows, list):
+                return []
+            result: List[Dict] = []
+            for row in rows:
+                if not isinstance(row, dict) or not isinstance(row.get("manifest"), dict):
+                    raise ValueError("Backend returned a malformed NIFE v2 submission")
+                manifest = row["manifest"]
+                item = {
+                    **manifest,
+                    "minerPublicKey": manifest.get("minerPublicKey"),
+                    "minerAddress": row.get("minerAddress"),
+                    "scoreCommit": row.get("scoreCommit"),
+                    "signedManifest": manifest,
+                    "minerSignature": row.get("signature"),
+                    "envelope": row.get("envelope"),
+                    "payloadHash": row.get("payloadHash"),
+                    "envelopeHash": row.get("envelopeHash"),
+                }
+                result.append(item)
+            return result
+        except Exception as exc:
+            logger.error("[BackendReceiver] NIFE v2 submissions fetch failed: %s", exc)
             return []
 
     def _fetch_submission_ciphertext(self, gradient_id: str):

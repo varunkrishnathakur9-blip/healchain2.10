@@ -40,8 +40,8 @@ class BackendSender:
     """
 
     def __init__(self, task_config: TaskConfiguration):
-        if not isinstance(task_config, TaskConfiguration):
-            raise TypeError("BackendSender requires an immutable TaskConfiguration")
+        if not hasattr(task_config, "task_id") or not hasattr(task_config, "aggregator_private_scalar"):
+            raise TypeError("BackendSender requires immutable task-scoped signing credentials")
         self.task_config = task_config
         self.task_id = task_config.task_id
         self.base_url = self._load_backend_url()
@@ -225,6 +225,43 @@ class BackendSender:
                 },
             )
             logger.error(f"[BackendSender] Error publishing payload: {e}")
+            return False
+
+    def store_nife_v2_finalization(self, *, final_manifest: Dict, functional_key_envelope: Dict) -> bool:
+        """Relay the signed manifest and opaque TP envelope to the backend."""
+        if final_manifest.get("taskID") != self.task_id:
+            logger.error("[BackendSender] Refusing NIFE v2 finalization for a different task")
+            return False
+        try:
+            from nife_protocol_v2.protocol import canonical_json, sha256_hex
+
+            manifest_hash = sha256_hex(canonical_json(final_manifest))
+            message = f"HealChain NIFE v2 final accepted-set manifest\n{manifest_hash}"
+            key = self.task_config.aggregator_private_scalar.to_bytes(32, "big")
+            manifest_signature = Account.sign_message(
+                encode_defunct(text=message), private_key=key
+            ).signature.hex()
+            if not manifest_signature.startswith("0x"):
+                manifest_signature = "0x" + manifest_signature
+            auth = self._create_wallet_auth_proof("aggregator.nife-v2-finalize", self.task_id)
+            response = requests.post(
+                f"{self.base_url}/aggregator/nife-v2/finalize",
+                json={
+                    "taskID": self.task_id,
+                    "sessionID": final_manifest.get("sessionID"),
+                    "finalManifest": final_manifest,
+                    "aggregatorSignature": manifest_signature,
+                    "functionalKeyEnvelope": functional_key_envelope,
+                    **auth,
+                },
+                timeout=self._http_timeout,
+            )
+            if response.status_code != 200:
+                logger.warning("[BackendSender] NIFE v2 finalization relay failed (status=%s)", response.status_code)
+                return False
+            return True
+        except Exception as exc:
+            logger.error("[BackendSender] NIFE v2 finalization relay failed: %s", exc)
             return False
 
     def _create_wallet_auth_proof(self, action: str, resource: str) -> Dict[str, str]:

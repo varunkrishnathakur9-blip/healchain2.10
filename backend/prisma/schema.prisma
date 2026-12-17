@@ -42,6 +42,7 @@ enum BlockStatus {
 model Task {
   id                String     @id @default(cuid())
   taskID            String     @unique
+  protocolVersion   String     @default("nddfe_sparse_v1")
   publisher         String
   publisherPublicKey String?   @db.Text // Publisher EC public key used as tpPublicKey for NDD-FE
   commitHash        String
@@ -67,6 +68,8 @@ model Task {
 
   miners        Miner[]
   gradients     Gradient[]
+  nifeV2Sessions NifeV2Session[]
+  nifeV2Submissions NifeV2Submission[]
   block         Block?
   keyDeliveries KeyDelivery[]
   verifications Verification[]
@@ -88,10 +91,56 @@ model Miner {
 
   task          Task           @relation(fields: [taskID], references: [taskID])
   gradients     Gradient[]
+  nifeV2Submissions NifeV2Submission[]
   verifications Verification[]
   rewards       Reward[]
 
   @@unique([taskID, address])
+}
+
+model NifeV2Session {
+  id                 String   @id @default(cuid())
+  taskID             String
+  round              Int
+  sessionID          String   @unique
+  descriptor         Json
+  descriptorHash     String
+  status             String   @default("AUTHORIZED")
+  finalManifestHash  String?
+  finalManifest      Json?
+  functionalKeyEnvelope String? @db.Text
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  task        Task               @relation(fields: [taskID], references: [taskID])
+  submissions NifeV2Submission[]
+
+  @@unique([taskID, round])
+  @@index([taskID, status])
+}
+
+model NifeV2Submission {
+  id           String   @id @default(cuid())
+  taskID       String
+  round        Int
+  sessionID    String
+  minerAddress String
+  counter      BigInt
+  manifest     Json
+  envelope     Json
+  signature    String   @db.Text
+  scoreCommit  String
+  payloadHash  String
+  envelopeHash String
+  createdAt    DateTime @default(now())
+
+  task   Task          @relation(fields: [taskID], references: [taskID])
+  miner  Miner         @relation(fields: [taskID, minerAddress], references: [taskID, address])
+  session NifeV2Session @relation(fields: [sessionID], references: [sessionID])
+
+  @@unique([taskID, round, minerAddress])
+  @@unique([sessionID, minerAddress, counter])
+  @@index([taskID, round, createdAt])
 }
 
 model Gradient {

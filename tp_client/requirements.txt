@@ -1,0 +1,5 @@
+pycryptodome>=3.19.0
+eth-account>=0.13.7
+eth-utils>=5.0.0
+requests>=2.31.0
+flask>=3.0.0

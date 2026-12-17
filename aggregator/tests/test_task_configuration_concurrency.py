@@ -90,6 +90,9 @@ def test_different_task_identities_publish_concurrently_without_environment_cros
         def __init__(self, task_id):
             self.task_id = task_id
 
+        def fetch_task_details(self):
+            return {"protocolVersion": "nddfe_sparse_v1"}
+
         def fetch_task_public_keys(self):
             lookup_barrier.wait(timeout=3)
             return keys_by_task[self.task_id]
@@ -195,6 +198,9 @@ def test_concurrent_duplicate_startup_is_atomic_and_registration_cleans_up(monke
         def __init__(self, task_id):
             self.task_id = task_id
 
+        def fetch_task_details(self):
+            return {"protocolVersion": "nddfe_sparse_v1"}
+
         def fetch_task_public_keys(self):
             if use_lookup_barrier[0]:
                 lookup_barrier.wait(timeout=3)
@@ -244,6 +250,9 @@ def test_failed_task_execution_does_not_leave_stale_registration(monkeypatch):
     class StubReceiver:
         def __init__(self, task_id):
             self.task_id = task_id
+
+        def fetch_task_details(self):
+            return {"protocolVersion": "nddfe_sparse_v1"}
 
         def fetch_task_public_keys(self):
             return task_keys

@@ -6,8 +6,85 @@ import { triggerAggregation, getAggregatorStatus } from "../services/aggregatorO
 import { requireFields } from "../middleware/validation.js";
 import { normalizeWalletAddress, requireWalletAuth } from "../middleware/auth.js";
 import { requireInternalAggregatorAuth } from "../middleware/internalAggregatorAuth.js";
+import {
+  getNifeV2Session, getNifeV2Submissions, storeAuthorizedNifeV2Session,
+  storeNifeV2Finalization, submitNifeV2Gradient,
+} from "../services/nifeV2Service.js";
 
 const router = Router();
+
+// NIFE v2 opaque session relay. The descriptor is publisher-authority signed;
+// this endpoint stores no publisher or aggregator private key material.
+router.post("/nife-v2/session", requireInternalAggregatorAuth, async (req, res, next) => {
+  try {
+    const session = await storeAuthorizedNifeV2Session(req.body?.descriptor);
+    res.status(201).json({ sessionID: session.sessionID, descriptorHash: session.descriptorHash, status: session.status });
+  } catch (error) { next(error); }
+});
+
+router.get("/nife-v2/session/:taskID", requireWalletAuth("aggregator.list-submissions"), async (req, res, next) => {
+  try {
+    const session = await getNifeV2Session(req.params.taskID, (req as any).walletAddress);
+    res.json(session);
+  } catch (error) { next(error); }
+});
+
+router.get("/nife-v2/submissions/:taskID", requireWalletAuth("aggregator.list-submissions"), async (req, res, next) => {
+  try {
+    const submissions = await getNifeV2Submissions(req.params.taskID, (req as any).walletAddress);
+    res.json(_serializeBigInts(submissions));
+  } catch (error) { next(error); }
+});
+
+router.post(
+  "/nife-v2/submit-update",
+  requireWalletAuth("aggregator.submit-update"),
+  async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const result = await submitNifeV2Gradient({
+        taskID: body.taskID,
+        minerAddress: body.minerAddress,
+        authenticatedWalletAddress: (req as any).walletAddress,
+        minerPublicKey: body.miner_pk,
+        scoreCommit: body.scoreCommit,
+        encryptedHash: body.encryptedHash,
+        protocolVersion: body.protocolVersion,
+        round: body.round,
+        sessionID: body.sessionID,
+        ctr: body.ctr,
+        totalSize: body.totalSize,
+        nonzeroIndices: body.nonzeroIndices,
+        payloadHash: body.payloadHash,
+        envelopeHash: body.envelopeHash,
+        descriptorHash: body.descriptorHash,
+        signedManifest: body.signedManifest,
+        minerSignature: body.minerSignature,
+        envelope: body.envelope,
+      });
+      res.status(201).json({ status: "SUBMITTED", id: result.id });
+    } catch (error) { next(error); }
+  },
+);
+
+router.post(
+  "/nife-v2/finalize",
+  requireWalletAuth("aggregator.nife-v2-finalize"),
+  async (req, res, next) => {
+    try {
+      const result = await storeNifeV2Finalization({
+        taskID: req.body?.taskID,
+        callerAddress: (req as any).walletAddress,
+        sessionID: req.body?.sessionID,
+        finalManifest: req.body?.finalManifest,
+        aggregatorSignature: req.body?.aggregatorSignature,
+        functionalKeyEnvelope: req.body?.functionalKeyEnvelope,
+      });
+      res.json({ status: result.status, sessionID: result.sessionID,
+        finalManifestHash: result.finalManifestHash });
+    } catch (error) { next(error); }
+  },
+);
 
 function _toStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -252,6 +329,9 @@ router.get(
       if (!task) {
         return res.status(404).json({ error: "Task not found" });
       }
+      if (task.protocolVersion === "nife_p256_coord_v2") {
+        return res.status(409).json({ error: "Legacy key derivation is disabled for NIFE v2 tasks" });
+      }
 
       // Check if aggregator is selected
       if (!task.aggregatorAddress) {
@@ -378,6 +458,9 @@ router.get(
       if (!task) {
         return res.status(404).json({ error: "Task not found" });
       }
+      if (task.protocolVersion === "nife_p256_coord_v2") {
+        return res.status(409).json({ error: "NIFE v2 submissions require the opaque v2 retrieval route" });
+      }
 
       const authenticatedAddress = (req as any).walletAddress as string;
       if (!task.aggregatorAddress || normalizeWalletAddress(task.aggregatorAddress) !== authenticatedAddress) {
@@ -445,10 +528,11 @@ router.get(
 
       const task = await prisma.task.findUnique({
         where: { taskID },
-        select: { aggregatorAddress: true },
+        select: { aggregatorAddress: true, protocolVersion: true },
       });
       const authenticatedAddress = (req as any).walletAddress as string;
       if (!task) return res.status(404).json({ error: "Task not found" });
+      if (task.protocolVersion === "nife_p256_coord_v2") return res.status(409).json({ error: "Legacy ciphertext retrieval is disabled for NIFE v2 tasks" });
       if (!task.aggregatorAddress || normalizeWalletAddress(task.aggregatorAddress) !== authenticatedAddress) {
         return res.status(403).json({ error: "Only the selected task aggregator can retrieve ciphertext" });
       }
@@ -530,6 +614,9 @@ router.post(
 
       if (!task) {
         return res.status(404).json({ error: "Task not found" });
+      }
+      if (task.protocolVersion === "nife_p256_coord_v2") {
+        return res.status(409).json({ error: "NIFE v2 submissions require the opaque v2 retrieval route" });
       }
 
       // Use aggregator from database (set by PoS selection in finalizeMiners)
@@ -636,11 +723,15 @@ router.post(
         select: {
           aggregatorAddress: true,
           minMiners: true,
+          protocolVersion: true,
         },
       });
 
       if (!task) {
         return res.status(404).json({ error: "Task not found" });
+      }
+      if (task.protocolVersion === "nife_p256_coord_v2") {
+        return res.status(409).json({ error: "Legacy ciphertext retrieval is disabled for NIFE v2 tasks" });
       }
 
       const { aggregatorAddress } = task;

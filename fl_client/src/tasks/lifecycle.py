@@ -236,6 +236,94 @@ def run_task(task, miner_addr, progress_callback=None, miner_private_key_overrid
     commit, nonce = commit_score(score, task["taskID"], miner_addr)
     timings["gradient_compress_score_commit_sec"] = time.perf_counter() - stage_start
 
+    # NIFE v2 is an explicit, fail-closed task protocol. It does not enter the
+    # legacy baseMask/skFE path below.
+    if task.get("protocolVersion") == "nife_p256_coord_v2":
+        import os
+        import hashlib
+        import torch
+        from crypto.nife_v2 import encrypt_v2_submission
+        from nife_protocol_v2.protocol import canonical_json
+
+        miner_private_key = miner_private_key_override or os.getenv("MINER_PRIVATE_KEY", "")
+        if not miner_private_key:
+            raise ValueError("MINER_PRIVATE_KEY is required for NIFE v2")
+        cleaned_key = miner_private_key.strip().removeprefix("0x").removeprefix("0X")
+        try:
+            sk_miner = int(cleaned_key, 16)
+        except ValueError as exc:
+            raise ValueError("MINER_PRIVATE_KEY is malformed for NIFE v2") from exc
+        indices = torch.nonzero(delta_p_quantized != 0, as_tuple=False).reshape(-1).tolist()
+        values = delta_p_quantized[delta_p_quantized != 0].tolist()
+        if not indices:
+            # The v2 encrypted sparse wire format requires at least one retained
+            # coordinate. Do not invent a ciphertext for an all-zero update.
+            raise ValueError("NIFE v2 cannot submit an empty sparse update")
+        total_size = int(delta_p_quantized.numel())
+        task_for_crypto = {**task, "totalSize": total_size}
+        started = time.perf_counter()
+        nife_v2_metrics = {}
+        v2_submission = encrypt_v2_submission(
+            task=task_for_crypto,
+            miner_address=miner_addr,
+            miner_private_scalar=sk_miner,
+            quantized_values=[int(value) for value in values],
+            nonzero_indices=[int(index) for index in indices],
+            score_commit=commit,
+            metrics=nife_v2_metrics,
+        )
+        timings["nife_v2_encrypt_and_transport_sec"] = time.perf_counter() - started
+        envelope_bytes = canonical_json(v2_submission["envelope"])
+        encrypted_hash = hashlib.sha256(envelope_bytes).hexdigest()
+        payload = {
+            "taskID": task["taskID"],
+            "protocolVersion": "nife_p256_coord_v2",
+            "format": "nife-v2-sparse",
+            "round": int(task["currentRound"]),
+            "sessionID": v2_submission["sessionID"],
+            "ctr": v2_submission["ctr"],
+            "totalSize": total_size,
+            "nonzeroIndices": [int(index) for index in indices],
+            "ciphertext": v2_submission["envelope"],
+            "encryptedHash": encrypted_hash,
+            "scoreCommit": commit,
+            "signature": v2_submission["minerSignature"],
+            "message": canonical_json(v2_submission["signedManifest"]).decode("utf-8"),
+            "miner_pk": v2_submission["minerPublicKey"],
+            "minerAddress": miner_addr,
+            "quantization_scale": scale,
+            "nifeV2Submission": v2_submission,
+        }
+        state = load_state()
+        state.setdefault(task["taskID"], {})
+        state[task["taskID"]]["payload"] = payload
+        state[task["taskID"]]["score"] = score
+        state[task["taskID"]]["nonce"] = nonce
+        state[task["taskID"]]["commit"] = commit
+        state[task["taskID"]]["revealed"] = False
+        state[task["taskID"]]["quantization_scale"] = scale
+        save_state(state)
+        save_reveal_record(
+            task_id=task["taskID"], miner_address=miner_addr,
+            score=score, nonce_hex=nonce, commit_hex=commit,
+        )
+        timings["training_pipeline_total_sec"] = time.perf_counter() - pipeline_start
+        record_metric_event(
+            component="fl_client", task_id=task["taskID"], event_type="training_pipeline",
+            payload={
+                "miner_address": miner_addr, "dataset": dataset_type,
+                "local_epochs": LOCAL_EPOCHS, "dgc_threshold": DGC_THRESHOLD,
+                "quantization_scale": scale, "total_parameters": total_size,
+                "nonzero_parameters": len(indices),
+                "sparsity_percent": (total_size - len(indices)) / total_size * 100,
+                "compression_ratio": len(indices) / total_size if total_size else None,
+                "score": score, "score_commit": commit, "gradient_norm_l2": score,
+                "nife_v2_metrics": nife_v2_metrics,
+                **local_eval_metrics, "timings_sec": timings,
+            },
+        )
+        return payload
+
     # M3: NDD-FE Encryption (Algorithm 3 from BTP Report)
     # Get public keys from environment or task metadata
     # M3: NDD-FE Encryption (Algorithm 3 from BTP Report)

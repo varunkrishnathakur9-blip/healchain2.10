@@ -9,6 +9,8 @@ This repository implements the full protocol lifecycle (M1-M7) across:
 - `aggregator/` (secure aggregation, consensus, candidate generation)
 - `contracts/` (Escrow, BlockPublisher, RewardDistribution, StakeRegistry)
 
+**Protocol status:** M1-M7 are workflow labels, not proof that one complete atomic lifecycle has been exercised. New tasks default to legacy `nddfe_sparse_v1`. An opt-in `nife_p256_coord_v2` research path now exists across the TP-client, FL-client, backend, and aggregator and has passed a synthetic M2/M4 integration test over local HTTP and disposable PostgreSQL. The v2 publisher workflow remains operator-mediated; the frontend does not yet provide v2 enrollment/session approvals, real local training was not run, and the full M1-M7 lifecycle was not executed. See [NIFE_PROTOCOL_V2.md](NIFE_PROTOCOL_V2.md) and [NIFE_REDESIGN_IMPLEMENTATION_REPORT.md](NIFE_REDESIGN_IMPLEMENTATION_REPORT.md). Do not describe these prototype tests as a formal privacy proof or production certification.
+
 ---
 
 ## 1) Project Objective
@@ -78,8 +80,8 @@ The implementation follows your BTP algorithm sequence:
 
 ### 3.1 Secure Aggregation Path (M4)
 
-- Strict sparse schema enforcement (`format`, `protocolVersion`, `ctr`, `totalSize`, `nonzeroIndices`, `values`, `baseMask`).
-- NDD-FE sparse decrypt + BSGS recovery with tunable worker/chunk settings.
+- Legacy tasks use strict `nddfe_sparse_v1` schema enforcement and the NDD-FE sparse decrypt + BSGS path. Its payload contains `baseMask`; do not claim individual-update confidentiality from the designated aggregator.
+- Explicit `nife_p256_coord_v2` tasks use the TP-authorized per-coordinate masking and encrypted-envelope path. Sparse coordinates below the configured contributor threshold are suppressed to zero. This is an opt-in research prototype with operator-mediated publisher approvals; see the v2 design and implementation report for verified scope and limitations.
 - Carry-forward behavior for iterative retrain: low-accuracy rounds can publish `W_new` artifact for next round start.
 - Runtime evaluator hooks supported (static fallback can be disabled).
 

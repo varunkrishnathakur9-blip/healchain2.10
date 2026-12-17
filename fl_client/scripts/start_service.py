@@ -364,32 +364,37 @@ def trigger_training():
         if not task:
             return jsonify({"error": f"Task {task_id} not found"}), 404
 
-        # Always fetch latest task keys from backend for this task.
-        latest_keys = fetch_task_public_keys(task_id, effective_backend_url)
-        if latest_keys:
-            task["tpPublicKey"] = latest_keys.get("tpPublicKey", "") or task.get("tpPublicKey", "")
-            task["aggregatorPublicKey"] = latest_keys.get("aggregatorPublicKey", "") or task.get("aggregatorPublicKey", "")
-            update_env_file({
-                "MINER_ADDRESS": miner_address,
-                "TP_PUBLIC_KEY": task.get("tpPublicKey", ""),
-                "AGGREGATOR_PK": task.get("aggregatorPublicKey", ""),
-            })
+        is_nife_v2 = task.get("protocolVersion") == "nife_p256_coord_v2"
+        if is_nife_v2:
+            descriptor = task.get("nifeV2Session")
+            if not isinstance(descriptor, dict) or descriptor.get("taskID") != task_id:
+                return jsonify({"error": "Task has no authorized NIFE v2 session"}), 409
+        else:
+            # Legacy v1 key synchronization remains isolated from v2 tasks.
+            latest_keys = fetch_task_public_keys(task_id, effective_backend_url)
+            if latest_keys:
+                task["tpPublicKey"] = latest_keys.get("tpPublicKey", "") or task.get("tpPublicKey", "")
+                task["aggregatorPublicKey"] = latest_keys.get("aggregatorPublicKey", "") or task.get("aggregatorPublicKey", "")
+                update_env_file({
+                    "MINER_ADDRESS": miner_address,
+                    "TP_PUBLIC_KEY": task.get("tpPublicKey", ""),
+                    "AGGREGATOR_PK": task.get("aggregatorPublicKey", ""),
+                })
 
-        # Hard requirement: task keys must be present for real NDD-FE encryption.
-        tp_key = (task.get("tpPublicKey") or "").strip()
-        agg_key = (task.get("aggregatorPublicKey") or "").strip()
-        if not tp_key or not agg_key:
-            return jsonify({
-                "error": "Missing task public keys for encryption",
-                "details": {
-                    "tpPublicKeyPresent": bool(tp_key),
-                    "aggregatorPublicKeyPresent": bool(agg_key),
-                },
-                "suggestion": (
-                    "Ensure publisherPublicKey is set on the task and the selected aggregator "
-                    "has a registered miner publicKey."
-                )
-            }), 400
+            tp_key = (task.get("tpPublicKey") or "").strip()
+            agg_key = (task.get("aggregatorPublicKey") or "").strip()
+            if not tp_key or not agg_key:
+                return jsonify({
+                    "error": "Missing task public keys for encryption",
+                    "details": {
+                        "tpPublicKeyPresent": bool(tp_key),
+                        "aggregatorPublicKeyPresent": bool(agg_key),
+                    },
+                    "suggestion": (
+                        "Ensure publisherPublicKey is set on the task and the selected aggregator "
+                        "has a registered miner publicKey."
+                    )
+                }), 400
 
         # Preflight: ensure this miner uses a unique keypair for this task
         key_ok, key_msg = check_miner_key_status(task_id, miner_address, effective_backend_url)
@@ -403,11 +408,12 @@ def trigger_training():
                 )
             }), 400
 
-        # Inject public keys into task
-        if current_config.get("tpPublicKey"):
-            task["tpPublicKey"] = current_config["tpPublicKey"]
-        if current_config.get("aggregatorPublicKey"):
-            task["aggregatorPublicKey"] = current_config["aggregatorPublicKey"]
+        # Inject legacy public keys only; a v2 session descriptor is signed and immutable.
+        if not is_nife_v2:
+            if current_config.get("tpPublicKey"):
+                task["tpPublicKey"] = current_config["tpPublicKey"]
+            if current_config.get("aggregatorPublicKey"):
+                task["aggregatorPublicKey"] = current_config["aggregatorPublicKey"]
 
         # Validate task is acceptable
         if not is_task_acceptable(task, manifest):
@@ -616,7 +622,18 @@ def submit_gradient():
         # Submit to backend with both gradient data and wallet auth
         import requests
         import json
-        submission_data = {
+        if payload.get("protocolVersion") == "nife_p256_coord_v2":
+            submission_data = {
+                **payload["nifeV2Submission"],
+                "miner_pk": payload.get("miner_pk"),
+                "encryptedHash": payload["encryptedHash"],
+                "address": api_address,
+                "message": api_message,
+                "signature": api_signature,
+            }
+            submission_endpoint = "/aggregator/nife-v2/submit-update"
+        else:
+            submission_data = {
             # Gradient submission fields (M3) - Algorithm 3
             "taskID": payload["taskID"],
             "minerAddress": payload["minerAddress"],
@@ -629,9 +646,10 @@ def submit_gradient():
             "address": api_address,
             "message": api_message,
             "signature": api_signature  # Wallet signature for API authentication
-        }
+            }
+            submission_endpoint = "/aggregator/submit-update"
 
-        print(f"[M3] Submitting to backend: {backend_url}/aggregator/submit-update")
+        print(f"[M3] Submitting to backend: {backend_url}{submission_endpoint}")
         print(f"[M3] Wallet auth - Address: {api_address}")
         print(f"[M3] Wallet auth - Message preview: {api_message[:50] if api_message else 'None'}...")
         print(f"[M3] Wallet auth - Signature preview: {api_signature[:20] if api_signature else 'None'}...")
@@ -659,7 +677,7 @@ def submit_gradient():
                 )
         try:
             response = requests.post(
-                f"{backend_url}/aggregator/submit-update",
+                f"{backend_url}{submission_endpoint}",
                 json=submission_data,
                 headers={"Content-Type": "application/json"},
                 timeout=submit_timeout_sec
