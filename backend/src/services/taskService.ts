@@ -83,8 +83,19 @@ export async function createTask(
   initialModelLink?: string,  // L: Initial model link (Algorithm 1)
   validationDataLink?: string, // Validation dataset link for strict Algorithm 4 runtime evaluation
   minMiners?: number,  // Minimum miners required for PoS aggregator selection
-  maxMiners?: number   // Maximum miners allowed for PoS aggregator selection
+  maxMiners?: number,   // Maximum miners allowed for PoS aggregator selection
+  protocolVersion: string = "nddfe_sparse_v1",
+  incentiveVersion: number = 1
 ) {
+  if (!["nddfe_sparse_v1", "nife_p256_coord_v2"].includes(protocolVersion)) {
+    throw new Error("Unsupported task protocolVersion");
+  }
+  if (!Number.isInteger(incentiveVersion) || ![1, 2].includes(incentiveVersion)) {
+    throw new Error("Unsupported incentiveVersion");
+  }
+  if (incentiveVersion === 2 && protocolVersion !== "nife_p256_coord_v2") {
+    throw new Error("incentiveVersion 2 requires nife_p256_coord_v2");
+  }
   const normalizedPublisherPublicKey = normalizeMinerPublicKey(publisherPublicKey);
 
   // Ensure uniqueness
@@ -419,6 +430,9 @@ export async function createTask(
   if (finalMaxMiners > 1000) {
     throw new Error("maxMiners cannot exceed 1000");
   }
+  if (incentiveVersion === 2 && finalMaxMiners > 64) {
+    throw new Error("incentiveVersion 2 supports at most 64 miners");
+  }
 
   // Persist required accuracy for M4 gating.
   // Frontend submits `accuracy` as fixed-point scaled by 1e6.
@@ -446,6 +460,8 @@ export async function createTask(
     const createdTask = await prisma.task.create({
       data: {
         taskID,
+        protocolVersion,
+        incentiveVersion,
         publisher,
         publisherPublicKey: normalizedPublisherPublicKey,
         commitHash,
@@ -475,6 +491,8 @@ export async function createTask(
 
   return {
     taskID,
+    protocolVersion,
+    incentiveVersion,
     publisherPublicKey: normalizedPublisherPublicKey,
     commitHash,
     deadline: deadline.toString(),
@@ -536,6 +554,10 @@ export async function getTaskById(taskID: string) {
     where: { taskID },
     include: {
       block: true,
+      nifeV2Sessions: {
+        orderBy: { round: "desc" },
+        take: 1,
+      },
       miners: {
         select: {
           address: true,
@@ -609,6 +631,12 @@ export async function getTaskById(taskID: string) {
   return {
     id: task.id,
     taskID: task.taskID,
+    protocolVersion: task.protocolVersion,
+    incentiveVersion: task.incentiveVersion,
+    nifeV2Session: task.nifeV2Sessions.find((session) => session.round === task.currentRound)?.descriptor ?? null,
+    nifeV2SessionStatus: task.protocolVersion === "nife_p256_coord_v2"
+      ? task.nifeV2Sessions.find((session) => session.round === task.currentRound)?.status ?? "NOT_AUTHORIZED"
+      : null,
     publisher: task.publisher,
     publisherPublicKey: task.publisherPublicKey,
     commitHash: task.commitHash,

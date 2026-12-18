@@ -359,6 +359,7 @@ export default function TaskDetailPage() {
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white">{task.taskID}</h1>
           <div className="mt-2 flex items-center gap-2">
             <TaskStatusBadge status={task.status} />
+            {task.protocolVersion === 'nife_p256_coord_v2' && <Badge variant="info">NIFE v2</Badge>}
           </div>
         </div>
         <Link href="/tasks">
@@ -411,6 +412,34 @@ export default function TaskDetailPage() {
           )}
         </dl>
       </Card>
+
+      {task.protocolVersion === 'nife_p256_coord_v2' && (
+        <Card>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">NIFE v2 session</h2>
+              <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                Status: <span className="font-medium text-gray-900 dark:text-white">
+                  {task.nifeV2SessionStatus ?? 'NOT_AUTHORIZED'}
+                </span>
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => refresh?.()}>
+              Refresh status
+            </Button>
+          </div>
+          <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">
+            Publisher enrollment, session approval, and final accepted-set approval are performed with the TP-client operator workflow. Keep the publisher P-256 private key out of this browser. Do not start miner training until the session status is AUTHORIZED.
+          </p>
+          <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+            {task.nifeV2SessionStatus === 'KEYS_RELEASED'
+              ? 'The approved accepted-set key release is recorded. The selected aggregator can continue v2 reconstruction.'
+              : task.nifeV2SessionStatus === 'AUTHORIZED'
+                ? 'The session is authorized. After submissions close, the publisher must approve the exact final manifest before key release.'
+                : 'Complete publisher enrollment and approve a session descriptor built from the finalized M2 roster before miners train.'}
+          </p>
+        </Card>
+      )}
 
       <Card>
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Protocol Phase Timeline</h2>

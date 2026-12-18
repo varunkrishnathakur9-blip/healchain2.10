@@ -34,6 +34,8 @@ export default function PublishTaskForm({ onSuccess }: PublishTaskFormProps) {
   const backendCreationAttempted = useRef(false); // Track if we've already attempted backend creation
   const [formData, setFormData] = useState({
     taskID: '',
+    protocolVersion: 'nddfe_sparse_v1',
+    incentiveVersion: '1',
     requiredAccuracy: '',
     rewardETH: '',
     deadline: '',
@@ -274,6 +276,8 @@ export default function PublishTaskForm({ onSuccess }: PublishTaskFormProps) {
       // Create task in backend with escrow transaction hash
       const requestData = {
         taskID: formData.taskID,
+        protocolVersion: formData.protocolVersion,
+        incentiveVersion: Number(formData.incentiveVersion),
         publisher: address,
         publisherPublicKey: formData.publisherPublicKey.trim(),
         address: address,
@@ -553,6 +557,44 @@ export default function PublishTaskForm({ onSuccess }: PublishTaskFormProps) {
           </div>
 
           <div>
+            <label htmlFor="protocolVersion" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Aggregation protocol
+            </label>
+            <select
+              id="protocolVersion"
+              value={formData.protocolVersion}
+              onChange={(e) => setFormData({
+                ...formData,
+                protocolVersion: e.target.value,
+                incentiveVersion: e.target.value === 'nife_p256_coord_v2' ? formData.incentiveVersion : '1',
+              })}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+            >
+              <option value="nddfe_sparse_v1">Legacy sparse (nddfe_sparse_v1)</option>
+              <option value="nife_p256_coord_v2">NIFE v2 (nife_p256_coord_v2, operator setup required)</option>
+            </select>
+            {formData.protocolVersion === 'nife_p256_coord_v2' && (
+              <div className="mt-2 space-y-2">
+                <label htmlFor="incentiveVersion" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Reward incentive version
+                </label>
+                <select
+                  id="incentiveVersion"
+                  value={formData.incentiveVersion}
+                  onChange={(e) => setFormData({ ...formData, incentiveVersion: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
+                >
+                  <option value="1">Legacy score rewards</option>
+                  <option value="2">Median-capped rewards with encrypted-update-bound commitments</option>
+                </select>
+                <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
+                  NIFE v2 is opt-in. Incentive v2 additionally requires the updated RewardDistribution and BlockPublisher deployments, a matching publisher-approved TP session descriptor, and at most 64 participants. TP enrollment and final accepted-set approval remain operator mediated; do not put the publisher P-256 private key in this browser.
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div>
             <label htmlFor="requiredAccuracy" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Required Accuracy (%)
             </label>
@@ -697,7 +739,9 @@ export default function PublishTaskForm({ onSuccess }: PublishTaskFormProps) {
 
           <div>
             <label htmlFor="publisherPublicKey" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Publisher Public Key (EC) <span className="text-red-500">*</span>
+              {formData.protocolVersion === 'nife_p256_coord_v2'
+                ? 'Publisher P-256 authority public key'
+                : 'Publisher Public Key (EC)'} <span className="text-red-500">*</span>
             </label>
             <input
               type="text"

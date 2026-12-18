@@ -163,6 +163,9 @@ export async function submitGradient(input: {
   if (!task || task.status !== TaskStatus.OPEN) {
     throw new Error("Task not accepting updates");
   }
+  if (task.protocolVersion === "nife_p256_coord_v2") {
+    throw new Error("NIFE v2 task rejects legacy nddfe_sparse_v1 submissions");
+  }
 
   if (!normalizedPublicKey) {
     throw new Error("miner_pk (public key) is required for gradient submission");

@@ -37,6 +37,7 @@ from utils.logging import setup_logging, get_logger
 from main import HealChainAggregator
 from backend_iface.receiver import BackendReceiver
 from state.task_config import TaskKeyRegistry
+from state.nife_v2_config import NifeV2TaskConfiguration
 
 # Initialize logging
 setup_logging(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -89,10 +90,10 @@ def get_public_keys():
     })
 
 
-def configure_task_key_registry(registry: TaskKeyRegistry) -> None:
+def configure_task_key_registry(registry: TaskKeyRegistry | None) -> None:
     """Install the startup-loaded immutable credential registry."""
     global _task_key_registry
-    if not isinstance(registry, TaskKeyRegistry):
+    if registry is not None and not isinstance(registry, TaskKeyRegistry):
         raise TypeError("registry must be a TaskKeyRegistry")
     with _task_key_registry_lock:
         if _task_key_registry is not None:
@@ -101,17 +102,29 @@ def configure_task_key_registry(registry: TaskKeyRegistry) -> None:
 
 
 def _task_configuration(task_id: str, selected_address: str):
+    receiver = BackendReceiver(task_id)
+    task_details = receiver.fetch_task_details()
+    if not task_details:
+        raise RuntimeError("Could not fetch task metadata from backend")
+    protocol = task_details.get("protocolVersion", "nddfe_sparse_v1")
+    if protocol == "nife_p256_coord_v2":
+        descriptor = task_details.get("nifeV2Session")
+        if not isinstance(descriptor, dict):
+            raise RuntimeError("Task has no publisher-authorized NIFE v2 session")
+        return NifeV2TaskConfiguration.from_environment(
+            task_id=task_id,
+            selected_address=selected_address,
+            descriptor=descriptor,
+        )
+    if protocol != "nddfe_sparse_v1":
+        raise RuntimeError("Task protocol is not supported by this aggregator")
     registry = _task_key_registry
     if registry is None:
-        raise RuntimeError("Aggregator task credentials were not initialized at service startup")
-    task_keys = BackendReceiver(task_id).fetch_task_public_keys()
+        raise RuntimeError("Legacy aggregator credentials were not initialized at service startup")
+    task_keys = receiver.fetch_task_public_keys()
     if not task_keys:
         raise RuntimeError("Could not fetch task public-key metadata from backend")
-    return registry.for_task(
-        task_id=task_id,
-        selected_address=selected_address,
-        public_keys=task_keys,
-    )
+    return registry.for_task(task_id=task_id, selected_address=selected_address, public_keys=task_keys)
 
 
 @app.route("/api/aggregate", methods=["POST"])
@@ -248,7 +261,10 @@ def get_status(task_id: str):
 
 
 if __name__ == "__main__":
-    configure_task_key_registry(TaskKeyRegistry.from_environment())
+    if os.getenv("AGGREGATOR_KEYRING") or os.getenv("AGGREGATOR_SK"):
+        configure_task_key_registry(TaskKeyRegistry.from_environment())
+    else:
+        configure_task_key_registry(None)
     port = int(os.getenv("AGGREGATOR_PORT", "5002"))
     host = os.getenv("AGGREGATOR_HOST", "0.0.0.0")
     

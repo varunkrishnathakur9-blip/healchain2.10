@@ -17,6 +17,7 @@ export const WALLET_AUTH_ACTIONS = [
   "aggregator.key-status",
   "aggregator.clear-gradients",
   "aggregator.reset-round",
+  "aggregator.nife-v2-finalize",
 ] as const;
 
 export type WalletAuthAction = typeof WALLET_AUTH_ACTIONS[number];
@@ -63,7 +64,7 @@ export function requireWalletAuth(action: WalletAuthAction, resourceResolver: Re
         return res.status(401).json({ error: "Invalid wallet authentication" });
       }
 
-      const match = /^HealChain Authentication\nAddress: (0x[0-9a-fA-F]{40})\nAction: ([a-z.-]+)\nResource: ([^\r\n]{1,256})\nNonce: ([0-9a-fA-F]{64})$/.exec(message);
+      const match = /^HealChain Authentication\nAddress: (0x[0-9a-fA-F]{40})\nAction: ([a-z0-9.-]+)\nResource: ([^\r\n]{1,256})\nNonce: ([0-9a-fA-F]{64})$/.exec(message);
       if (!match) return res.status(401).json({ error: "Invalid wallet authentication" });
 
       const [, messageAddress, messageAction, messageResource, nonce] = match;

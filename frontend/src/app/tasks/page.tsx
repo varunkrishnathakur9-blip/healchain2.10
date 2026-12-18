@@ -116,6 +116,7 @@ export default function TasksPage() {
                       <div className="flex items-center gap-2 mb-2">
                         <h3 className="font-medium text-gray-900 dark:text-white">{task.taskID}</h3>
                         <TaskStatusBadge status={task.status} />
+                        {task.protocolVersion === 'nife_p256_coord_v2' && <Badge variant="info">NIFE v2</Badge>}
                         {isMyTask && <Badge variant="info">My Task</Badge>}
                       </div>
                       <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">

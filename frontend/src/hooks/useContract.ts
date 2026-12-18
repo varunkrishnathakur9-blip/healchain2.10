@@ -15,7 +15,7 @@ import { useMemo } from 'react';
 export function useContract() {
   const { address, chainId } = useAccount();
   const publicClient = usePublicClient();
-  const { writeContract, data: hash, isPending, error } = useWriteContract();
+  const { writeContract, writeContractAsync, data: hash, isPending, error } = useWriteContract();
   const { isLoading: isConfirming, isSuccess: isConfirmed, data: receipt, error: receiptError } = useWaitForTransactionReceipt({
     hash,
     chainId: chainId, // Explicitly set chainId for proper network detection
@@ -165,10 +165,61 @@ export function useContract() {
   };
 
   // M7c: Distribute rewards
-  const distributeRewards = async (taskID: string, miners: `0x${string}`[]) => {
+  const distributeRewards = async (taskID: string, miners: `0x${string}`[], incentiveVersion = 1) => {
     if (!chainConfig) throw new Error('Chain not configured');
     if (!chainConfig.contracts.rewardDistribution) {
       throw new Error('RewardDistribution contract not configured');
+    }
+    if (!publicClient) throw new Error('Public client not available');
+
+    if (incentiveVersion === 2) {
+      if (!chainConfig.contracts.blockPublisher) {
+        throw new Error('BlockPublisher contract not configured for incentive v2');
+      }
+      const onChainVersion = await publicClient.readContract({
+        address: chainConfig.contracts.blockPublisher as `0x${string}`,
+        abi: BLOCK_PUBLISHER_ABI,
+        functionName: 'taskCommitmentVersion',
+        args: [taskID],
+      });
+      if (Number(onChainVersion) !== 2) {
+        throw new Error('Task is configured for incentive v2 but the published block is not incentive v2');
+      }
+      const settlement = await publicClient.readContract({
+        address: chainConfig.contracts.rewardDistribution as `0x${string}`,
+        abi: REWARD_DISTRIBUTION_ABI,
+        functionName: 'incentiveSettlements',
+        args: [taskID],
+      });
+      if (!settlement[0]) {
+        try {
+          const finalizeHash = await writeContractAsync({
+            address: chainConfig.contracts.rewardDistribution as `0x${string}`,
+            abi: REWARD_DISTRIBUTION_ABI,
+            functionName: 'finalizeRewardScores',
+            args: [taskID],
+          });
+          const finalizeReceipt = await publicClient.waitForTransactionReceipt({ hash: finalizeHash });
+          if (finalizeReceipt.status !== 'success') throw new Error('Incentive v2 score finalization transaction failed');
+        } catch (finalizeError) {
+          const concurrentSettlement = await publicClient.readContract({
+            address: chainConfig.contracts.rewardDistribution as `0x${string}`,
+            abi: REWARD_DISTRIBUTION_ABI,
+            functionName: 'incentiveSettlements',
+            args: [taskID],
+          });
+          if (!concurrentSettlement[0]) throw finalizeError;
+        }
+      }
+      const finalizedSettlement = await publicClient.readContract({
+        address: chainConfig.contracts.rewardDistribution as `0x${string}`,
+        abi: REWARD_DISTRIBUTION_ABI,
+        functionName: 'incentiveSettlements',
+        args: [taskID],
+      });
+      if (!finalizedSettlement[0]) {
+        throw new Error('Incentive v2 score settlement was not finalized');
+      }
     }
 
     return writeContract({

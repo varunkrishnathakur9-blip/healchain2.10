@@ -17,6 +17,7 @@ import TransactionModal from '../modals/TransactionModal';
 interface ScoreRevealFormProps {
   taskID: string;
   scoreCommit: string; // From M3 submission
+  commitmentVersion?: 1 | 2;
   onSuccess?: () => void;
 }
 
@@ -31,7 +32,7 @@ function normalizeBytes32Hex(value: string): `0x${string}` | null {
   return `0x${trimmed}` as `0x${string}`;
 }
 
-export default function ScoreRevealForm({ taskID, scoreCommit, onSuccess }: ScoreRevealFormProps) {
+export default function ScoreRevealForm({ taskID, scoreCommit, commitmentVersion = 1, onSuccess }: ScoreRevealFormProps) {
   const { address, isConnected } = useWallet();
   const { revealScore, hash, isPending, isConfirming, isConfirmed } = useContract();
   const [showModal, setShowModal] = useState(false);
@@ -61,9 +62,10 @@ export default function ScoreRevealForm({ taskID, scoreCommit, onSuccess }: Scor
 
     try {
       // Validate inputs
-      const rawScore = parseFloat(formData.score);
-      if (!formData.score || !Number.isFinite(rawScore) || rawScore <= 0) {
-        setError('Score must be greater than 0');
+      const scoreText = formData.score.trim();
+      const scoreParts = /^(0|[1-9]\d*)(?:\.(\d{1,6}))?$/.exec(scoreText);
+      if (!scoreParts || (commitmentVersion === 1 && /^0(?:\.0{1,6})?$/.test(scoreText))) {
+        setError(commitmentVersion === 2 ? 'Enter a non-negative score with at most six decimal places.' : 'Score must be greater than 0 with at most six decimal places.');
         return;
       }
 
@@ -79,10 +81,15 @@ export default function ScoreRevealForm({ taskID, scoreCommit, onSuccess }: Scor
         return;
       }
 
-      const score = BigInt(Math.floor(rawScore * 1e6));
+      const score = BigInt(scoreParts[1]) * BigInt(1_000_000) + BigInt((scoreParts[2] || '').padEnd(6, '0') || '0');
+      if (commitmentVersion === 2 && score > ((BigInt(1) << BigInt(128)) - BigInt(1))) {
+        setError('Score exceeds the incentive v2 on-chain limit.');
+        return;
+      }
 
-      // Verify commit
-      if (!verifyCommit(score, nonceHex, normalizedScoreCommit)) {
+      // V2 commitments bind the encrypted payload and session metadata. The contract
+      // is authoritative; the legacy browser-side packed-hash check is not applicable.
+      if (commitmentVersion === 1 && !verifyCommit(score, nonceHex, normalizedScoreCommit)) {
         setError(parseError(new Error(ERROR_CODES.COMMIT_MISMATCH)).message);
         return;
       }
@@ -132,7 +139,7 @@ export default function ScoreRevealForm({ taskID, scoreCommit, onSuccess }: Scor
               type="number"
               id="score"
               required
-              min="0"
+              min={commitmentVersion === 2 ? '0' : '0.000001'}
               step="0.000001"
               value={formData.score}
               onChange={(e) => setFormData({ ...formData, score: e.target.value })}
@@ -140,7 +147,8 @@ export default function ScoreRevealForm({ taskID, scoreCommit, onSuccess }: Scor
               placeholder="0.000000"
             />
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              Enter the exact score value you committed during training
+              Enter the exact score value you committed during training (up to six decimal places).
+              {commitmentVersion === 2 && ' For incentive v2, the contract checks the commitment against the accepted encrypted update.'}
             </p>
           </div>
 

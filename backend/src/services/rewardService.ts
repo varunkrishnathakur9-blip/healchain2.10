@@ -1,6 +1,7 @@
 import { rewardDistribution } from "../contracts/rewardDistribution.js";
 import { prisma } from "../config/database.config.js";
 import { escrow } from "../contracts/escrow.js";
+import { blockPublisher } from "../contracts/blockPublisher.js";
 import { formatEther } from "ethers";
 
 function normalizeAddress(addr: string): string {
@@ -113,6 +114,42 @@ export async function distribute(
     throw new Error(
       "REWARD_CONTRACT_ADDRESS is not configured. Deploy/configure RewardDistribution for strict Algorithm-7 M7c."
     );
+  }
+
+  // Incentive v2 freezes the capped score vector and reward pool before payout.
+  // The on-chain marker is authoritative; the DB version detects missing deployment wiring.
+  const task = await prisma.task.findUnique({ where: { taskID }, select: { incentiveVersion: true } });
+  let commitmentVersion = Number(task?.incentiveVersion ?? 1);
+  if (blockPublisher) {
+    try {
+      const onChainVersion = Number(await (blockPublisher as any).taskCommitmentVersion(taskID));
+      if (onChainVersion === 2) commitmentVersion = 2;
+      else if (commitmentVersion === 2) {
+        throw new Error("Task is configured for incentive v2 but BlockPublisher has no v2 accepted-set record");
+      }
+    } catch (error: any) {
+      if (commitmentVersion === 2) throw error;
+      // Older v1 BlockPublisher deployments may not expose the additive version getter.
+    }
+  } else if (commitmentVersion === 2) {
+    throw new Error("BlockPublisher is required to verify incentive v2 task version");
+  }
+
+  if (commitmentVersion === 2) {
+    if (!blockPublisher) throw new Error("BlockPublisher is required for incentive v2 reward settlement");
+    {
+      const settlement = await (rewardDistribution as any).incentiveSettlements(taskID);
+      const finalized = Boolean(settlement?.finalized ?? settlement?.[0]);
+      if (!finalized) {
+        try {
+          const finalizeTx = await (rewardDistribution as any).finalizeRewardScores(taskID);
+          await finalizeTx.wait();
+        } catch (finalizeError) {
+          const latestSettlement = await (rewardDistribution as any).incentiveSettlements(taskID);
+          if (!Boolean(latestSettlement?.finalized ?? latestSettlement?.[0])) throw finalizeError;
+        }
+      }
+    }
   }
 
   // Strict Algorithm-7 path: participants are resolved on-chain from published block.

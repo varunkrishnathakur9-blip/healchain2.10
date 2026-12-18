@@ -1,7 +1,10 @@
+import { createHash } from "node:crypto";
 import { prisma } from "../config/database.config.js";
 import { blockPublisher } from "../contracts/blockPublisher.js";
 import { TaskStatus } from "@prisma/client";
+import { env } from "../config/env.js";
 import { verifyCandidateBlockSignatureForScaledAccuracy } from "../crypto/candidateSignature.js";
+import { canonicalNifeV2Json, verifyNifeV2ManifestSignature } from "../crypto/nifeV2.js";
 import {
   normalizeMinerPublicKey,
   normalizeMinerPublicKeyIdentity,
@@ -215,6 +218,87 @@ export async function publishOnChain(
     );
   }
 
+  let incentiveBinding: {
+    round: number; sessionID: `0x${string}`; finalManifestHash: `0x${string}`;
+    payloadHashes: `0x${string}`[];
+  } | null = null;
+  if (task.incentiveVersion === 2) {
+    if (task.protocolVersion !== "nife_p256_coord_v2" || !env.REWARD_CONTRACT_ADDRESS) {
+      throw new Error("Incentive v2 M6 requires an NIFE v2 task and configured RewardDistribution");
+    }
+    if (normalizedParticipants.length > 64 || Number(b.round) !== task.currentRound) {
+      throw new Error("Incentive v2 candidate has an invalid participant count or task round");
+    }
+    const session = await prisma.nifeV2Session.findFirst({ where: { taskID, round: task.currentRound } });
+    const descriptor = session?.descriptor as Record<string, any> | undefined;
+    const finalManifest = session?.finalManifest as Record<string, any> | undefined;
+    if (!session || !descriptor || !finalManifest || !session.finalManifestHash || !session.finalManifestApproval) {
+      throw new Error("Incentive v2 M6 requires the stored publisher-approved final accepted set");
+    }
+    if (descriptor.incentiveVersion !== 2 ||
+        String(descriptor.commitmentContractAddress).toLowerCase() !== env.REWARD_CONTRACT_ADDRESS.toLowerCase() ||
+        Number(descriptor.chainId) <= 0 || finalManifest.taskID !== taskID ||
+        Number(finalManifest.round) !== task.currentRound || finalManifest.sessionID !== session.sessionID ||
+        session.finalManifestHash !== createHash("sha256").update(canonicalNifeV2Json(finalManifest), "utf8").digest("hex")) {
+      throw new Error("Incentive v2 final manifest does not match the task, round, contract or session");
+    }
+    const approvalMessage = {
+      domain: "HealChain NIFE v2 publisher final-manifest approval",
+      manifest: finalManifest,
+    };
+    if (!verifyNifeV2ManifestSignature(
+      String(descriptor.publisherP256PublicKey ?? ""), approvalMessage, session.finalManifestApproval,
+    )) throw new Error("Incentive v2 final manifest publisher approval is invalid");
+
+    const entries = Array.isArray(finalManifest.submissions) ? finalManifest.submissions : [];
+    if (entries.length === 0 || entries.length !== normalizedParticipants.length || entries.length > 64) {
+      throw new Error("Candidate participant set differs from the approved incentive v2 set");
+    }
+    const rows = await prisma.nifeV2Submission.findMany({
+      where: { taskID, round: task.currentRound, sessionID: session.sessionID },
+      select: { minerAddress: true, manifest: true, payloadHash: true, envelopeHash: true, scoreCommit: true },
+    });
+    const entryByMiner = new Map<string, Record<string, any>>();
+    for (const entry of entries) {
+      const address = String(entry.minerAddress ?? "").toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(address) || entryByMiner.has(address)) {
+        throw new Error("Approved incentive v2 manifest has an invalid or duplicate miner");
+      }
+      entryByMiner.set(address, entry);
+    }
+    const rowByMiner = new Map(rows.map((row) => [row.minerAddress.toLowerCase(), row]));
+    if (rowByMiner.size !== entries.length) throw new Error("Stored incentive v2 submissions differ from the approved manifest");
+    const payloadHashes: `0x${string}`[] = [];
+    const seen = new Set<string>();
+    for (let index = 0; index < normalizedParticipants.length; index++) {
+      const address = normalizedParticipants[index].toLowerCase();
+      if (seen.has(address)) throw new Error("Candidate contains a duplicate incentive v2 participant");
+      seen.add(address);
+      const entry = entryByMiner.get(address);
+      const row = rowByMiner.get(address);
+      if (!entry || !row) throw new Error("Candidate includes a miner outside the publisher-approved accepted set");
+      const signed = row.manifest as Record<string, any>;
+      const signedHash = createHash("sha256").update(canonicalNifeV2Json(signed), "utf8").digest("hex");
+      if (signedHash !== entry.signedManifestHash || row.envelopeHash !== entry.envelopeHash ||
+          signed.minerAddress?.toLowerCase() !== address || signed.payloadHash !== row.payloadHash ||
+          signed.scoreCommit !== row.scoreCommit || toBytes32(row.scoreCommit, "accepted scoreCommit") !== normalizedScoreCommits[index]) {
+        throw new Error("Candidate commitment or payload digest differs from the publisher-approved submission");
+      }
+      payloadHashes.push(toBytes32(row.payloadHash, "accepted payloadHash"));
+    }
+    if (seen.size !== entryByMiner.size) throw new Error("Candidate omits a publisher-approved accepted miner");
+    const sessionID = String(session.sessionID).replaceAll("-", "");
+    if (!/^[0-9a-fA-F]{32}$/.test(sessionID)) throw new Error("Incentive v2 sessionID is not bytes16");
+    incentiveBinding = {
+      round: task.currentRound,
+      sessionID: `0x${sessionID}`,
+      finalManifestHash: toBytes32(session.finalManifestHash, "finalManifestHash"),
+      payloadHashes,
+    };
+  } else if (task.incentiveVersion !== 1) {
+    throw new Error("Unsupported task incentiveVersion");
+  }
+
   const assertOnChainMetadataMatches = async () => {
     // Strict Algorithm-6 metadata verification on-chain.
     let meta: any;
@@ -282,6 +366,25 @@ export async function publishOnChain(
         );
       }
     }
+    if (incentiveBinding) {
+      const [version, round, sessionID, manifestHash] = await Promise.all([
+        (blockPublisher as any).taskCommitmentVersion(taskID),
+        (blockPublisher as any).taskRound(taskID),
+        (blockPublisher as any).taskSessionID(taskID),
+        (blockPublisher as any).taskFinalManifestHash(taskID),
+      ]);
+      if (Number(version) !== 2 || Number(round) !== incentiveBinding.round ||
+          String(sessionID).toLowerCase() !== incentiveBinding.sessionID.toLowerCase() ||
+          String(manifestHash).toLowerCase() !== incentiveBinding.finalManifestHash.toLowerCase()) {
+        throw new Error("Strict M6 incentive binding does not match the approved accepted set");
+      }
+      for (let i = 0; i < normalizedParticipants.length; i++) {
+        const onChainPayload = await (blockPublisher as any).acceptedPayloadHash(taskID, normalizedParticipants[i]);
+        if (String(onChainPayload).toLowerCase() !== incentiveBinding.payloadHashes[i].toLowerCase()) {
+          throw new Error(`Strict M6 accepted payload hash mismatch for participant ${i}`);
+        }
+      }
+    }
   };
 
   if (onChainBlockAlreadyExists) {
@@ -303,16 +406,20 @@ export async function publishOnChain(
   // msg.sender/backend-relayer identity drift in on-chain rewards.
   let tx: any;
   try {
-    tx = await (blockPublisher as any)[
-      "publishBlock(string,bytes32,uint256,address,address[],bytes32[])"
-    ](
-      taskID,
-      normalizedModelHash,
-      normalizedAccuracy,
-      normalizedAggregator,
-      normalizedParticipants,
-      normalizedScoreCommits
-    );
+    if (incentiveBinding) {
+      tx = await (blockPublisher as any).publishBlockV2(
+        taskID, normalizedModelHash, normalizedAccuracy, normalizedAggregator,
+        normalizedParticipants, normalizedScoreCommits, incentiveBinding.payloadHashes,
+        incentiveBinding.round, incentiveBinding.sessionID, incentiveBinding.finalManifestHash,
+      );
+    } else {
+      tx = await (blockPublisher as any)[
+        "publishBlock(string,bytes32,uint256,address,address[],bytes32[])"
+      ](
+        taskID, normalizedModelHash, normalizedAccuracy, normalizedAggregator,
+        normalizedParticipants, normalizedScoreCommits,
+      );
+    }
   } catch (err: any) {
     const msg = String(err?.shortMessage || err?.message || err || "");
     const looksLikeAbiMismatch =
