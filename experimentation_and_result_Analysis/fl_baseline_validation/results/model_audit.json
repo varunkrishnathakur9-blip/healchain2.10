@@ -1,0 +1,741 @@
+{
+  "checkpoint_candidates": [
+    {
+      "add_layer_count": 0,
+      "batch_normalization_layer_count": 0,
+      "hdf5_container": true,
+      "input_shape": [
+        null,
+        224,
+        224,
+        3
+      ],
+      "keras_loadable": true,
+      "layer_classes": [
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Flatten",
+        "Dense",
+        "Dropout",
+        "Dense"
+      ],
+      "layer_count": 10,
+      "loss": "binary_crossentropy",
+      "model_class": "Sequential",
+      "non_trainable_weight_count": 0,
+      "optimizer_class": "Adam",
+      "optimizer_learning_rate": 9.999999747378752e-05,
+      "output_activation": "sigmoid",
+      "output_shape": [
+        null,
+        1
+      ],
+      "path": "C:\\repos\\healchain\\aggregator\\artifacts\\reconstructed\\task_038_round2_global.h5",
+      "preprocessing_layers": [],
+      "sha256": "528f1235005093db3f914df8bdd08f9e65cf99ef81a07b0c61198d6942f1418e",
+      "size_bytes": 103174688,
+      "total_parameter_count": 25783873,
+      "trainable_parameter_count": 25783873,
+      "trainable_weight_characteristics": {
+        "all_finite": true,
+        "count": 25783873,
+        "maximum": 0.1453387290239334,
+        "mean": -1.742148825794965e-05,
+        "minimum": -0.15605919063091278,
+        "percentile_method": "deterministic uniform-index sample proportional to each variable size, at most 100000 values overall",
+        "sampled_percentiles_1_50_99": [
+          -0.007620756803080439,
+          8.287141099572182e-06,
+          0.007609058171510696
+        ],
+        "standard_deviation": 0.005010864857213895
+      }
+    },
+    {
+      "hdf5_container": false,
+      "keras_loadable": false,
+      "path": "C:\\repos\\healchain\\aggregator\\artifacts\\reconstructed\\task_039_round3_global.h5",
+      "sha256": "5574df5ab335a4494a1a28dff158e59d18ae9df7da458015d7116134203c8a0c",
+      "size_bytes": 564358539
+    },
+    {
+      "add_layer_count": 0,
+      "batch_normalization_layer_count": 0,
+      "hdf5_container": true,
+      "input_shape": [
+        null,
+        224,
+        224,
+        3
+      ],
+      "keras_loadable": true,
+      "layer_classes": [
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Flatten",
+        "Dense",
+        "Dropout",
+        "Dense"
+      ],
+      "layer_count": 10,
+      "loss": "binary_crossentropy",
+      "model_class": "Sequential",
+      "non_trainable_weight_count": 0,
+      "optimizer_class": "Adam",
+      "optimizer_learning_rate": 9.999999747378752e-05,
+      "output_activation": "sigmoid",
+      "output_shape": [
+        null,
+        1
+      ],
+      "path": "C:\\repos\\healchain\\aggregator\\artifacts\\reconstructed\\task_iid_5c_clean_0_round2_global.h5",
+      "preprocessing_layers": [],
+      "sha256": "3b9f4fc63c6d0a0d2d8d0bff63811a80d04f862c7568ede06fc91a563ca59916",
+      "size_bytes": 103174688,
+      "total_parameter_count": 25783873,
+      "trainable_parameter_count": 25783873,
+      "trainable_weight_characteristics": {
+        "all_finite": true,
+        "count": 25783873,
+        "maximum": 1.5167670249938965,
+        "mean": -1.3726526509712248e-05,
+        "minimum": -0.7656199932098389,
+        "percentile_method": "deterministic uniform-index sample proportional to each variable size, at most 100000 values overall",
+        "sampled_percentiles_1_50_99": [
+          -0.008468086188659072,
+          4.887580871582031e-06,
+          0.008457139739766728
+        ],
+        "standard_deviation": 0.005303694459641384
+      }
+    },
+    {
+      "add_layer_count": 0,
+      "batch_normalization_layer_count": 0,
+      "hdf5_container": true,
+      "input_shape": [
+        null,
+        224,
+        224,
+        3
+      ],
+      "keras_loadable": true,
+      "layer_classes": [
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Flatten",
+        "Dense",
+        "Dropout",
+        "Dense"
+      ],
+      "layer_count": 10,
+      "loss": "binary_crossentropy",
+      "model_class": "Sequential",
+      "non_trainable_weight_count": 0,
+      "optimizer_class": "Adam",
+      "optimizer_learning_rate": 9.999999747378752e-05,
+      "output_activation": "sigmoid",
+      "output_shape": [
+        null,
+        1
+      ],
+      "path": "C:\\repos\\healchain\\aggregator\\artifacts\\reconstructed\\task_iid_5c_clean_1_round3_global.h5",
+      "preprocessing_layers": [],
+      "sha256": "3e5ba0d1648d4b492f710711fd73d36cd33fba692daf175f8d0d3c9d19750f71",
+      "size_bytes": 103174688,
+      "total_parameter_count": 25783873,
+      "trainable_parameter_count": 25783873,
+      "trainable_weight_characteristics": {
+        "all_finite": true,
+        "count": 25783873,
+        "maximum": 0.19153299927711487,
+        "mean": -8.098210012144591e-06,
+        "minimum": -0.3722417950630188,
+        "percentile_method": "deterministic uniform-index sample proportional to each variable size, at most 100000 values overall",
+        "sampled_percentiles_1_50_99": [
+          -0.0076111889071762565,
+          1.5851553143875208e-05,
+          0.007607853864319623
+        ],
+        "standard_deviation": 0.0050090486562169995
+      }
+    },
+    {
+      "add_layer_count": 0,
+      "batch_normalization_layer_count": 0,
+      "hdf5_container": true,
+      "input_shape": [
+        null,
+        224,
+        224,
+        3
+      ],
+      "keras_loadable": true,
+      "layer_classes": [
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Flatten",
+        "Dense",
+        "Dropout",
+        "Dense"
+      ],
+      "layer_count": 10,
+      "loss": "binary_crossentropy",
+      "model_class": "Sequential",
+      "non_trainable_weight_count": 0,
+      "optimizer_class": "Adam",
+      "optimizer_learning_rate": 9.999999747378752e-05,
+      "output_activation": "sigmoid",
+      "output_shape": [
+        null,
+        1
+      ],
+      "path": "C:\\repos\\healchain\\fl_client\\models\\task_038_initial.h5",
+      "preprocessing_layers": [],
+      "sha256": "405bb20d574b347ec06ca6905a35ba5e45f641e8f917e6dc2da16735657d4906",
+      "size_bytes": 103174688,
+      "total_parameter_count": 25783873,
+      "trainable_parameter_count": 25783873,
+      "trainable_weight_characteristics": {
+        "all_finite": true,
+        "count": 25783873,
+        "maximum": 0.1456054300069809,
+        "mean": -4.67049853502177e-07,
+        "minimum": -0.15199364721775055,
+        "percentile_method": "deterministic uniform-index sample proportional to each variable size, at most 100000 values overall",
+        "sampled_percentiles_1_50_99": [
+          -0.007587932357564569,
+          1.9698869436979294e-05,
+          0.00759110595099628
+        ],
+        "standard_deviation": 0.005006122857749039
+      }
+    },
+    {
+      "add_layer_count": 0,
+      "batch_normalization_layer_count": 0,
+      "hdf5_container": true,
+      "input_shape": [
+        null,
+        224,
+        224,
+        3
+      ],
+      "keras_loadable": true,
+      "layer_classes": [
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Flatten",
+        "Dense",
+        "Dropout",
+        "Dense"
+      ],
+      "layer_count": 10,
+      "loss": "binary_crossentropy",
+      "model_class": "Sequential",
+      "non_trainable_weight_count": 0,
+      "optimizer_class": "Adam",
+      "optimizer_learning_rate": 9.999999747378752e-05,
+      "output_activation": "sigmoid",
+      "output_shape": [
+        null,
+        1
+      ],
+      "path": "C:\\repos\\healchain\\fl_client\\models\\task_039_initial.h5",
+      "preprocessing_layers": [],
+      "sha256": "405bb20d574b347ec06ca6905a35ba5e45f641e8f917e6dc2da16735657d4906",
+      "size_bytes": 103174688,
+      "total_parameter_count": 25783873,
+      "trainable_parameter_count": 25783873,
+      "trainable_weight_characteristics": {
+        "all_finite": true,
+        "count": 25783873,
+        "maximum": 0.1456054300069809,
+        "mean": -4.67049853502177e-07,
+        "minimum": -0.15199364721775055,
+        "percentile_method": "deterministic uniform-index sample proportional to each variable size, at most 100000 values overall",
+        "sampled_percentiles_1_50_99": [
+          -0.007587932357564569,
+          1.9698869436979294e-05,
+          0.00759110595099628
+        ],
+        "standard_deviation": 0.005006122857749039
+      }
+    },
+    {
+      "add_layer_count": 0,
+      "batch_normalization_layer_count": 0,
+      "hdf5_container": true,
+      "input_shape": [
+        null,
+        224,
+        224,
+        3
+      ],
+      "keras_loadable": true,
+      "layer_classes": [
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Flatten",
+        "Dense",
+        "Dropout",
+        "Dense"
+      ],
+      "layer_count": 10,
+      "loss": "binary_crossentropy",
+      "model_class": "Sequential",
+      "non_trainable_weight_count": 0,
+      "optimizer_class": "Adam",
+      "optimizer_learning_rate": 9.999999747378752e-05,
+      "output_activation": "sigmoid",
+      "output_shape": [
+        null,
+        1
+      ],
+      "path": "C:\\repos\\healchain\\fl_client\\models\\task_040_initial.h5",
+      "preprocessing_layers": [],
+      "sha256": "405bb20d574b347ec06ca6905a35ba5e45f641e8f917e6dc2da16735657d4906",
+      "size_bytes": 103174688,
+      "total_parameter_count": 25783873,
+      "trainable_parameter_count": 25783873,
+      "trainable_weight_characteristics": {
+        "all_finite": true,
+        "count": 25783873,
+        "maximum": 0.1456054300069809,
+        "mean": -4.67049853502177e-07,
+        "minimum": -0.15199364721775055,
+        "percentile_method": "deterministic uniform-index sample proportional to each variable size, at most 100000 values overall",
+        "sampled_percentiles_1_50_99": [
+          -0.007587932357564569,
+          1.9698869436979294e-05,
+          0.00759110595099628
+        ],
+        "standard_deviation": 0.005006122857749039
+      }
+    },
+    {
+      "add_layer_count": 0,
+      "batch_normalization_layer_count": 0,
+      "hdf5_container": true,
+      "input_shape": [
+        null,
+        224,
+        224,
+        3
+      ],
+      "keras_loadable": true,
+      "layer_classes": [
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Flatten",
+        "Dense",
+        "Dropout",
+        "Dense"
+      ],
+      "layer_count": 10,
+      "loss": "binary_crossentropy",
+      "model_class": "Sequential",
+      "non_trainable_weight_count": 0,
+      "optimizer_class": "Adam",
+      "optimizer_learning_rate": 9.999999747378752e-05,
+      "output_activation": "sigmoid",
+      "output_shape": [
+        null,
+        1
+      ],
+      "path": "C:\\repos\\healchain\\fl_client\\models\\task_041_initial.h5",
+      "preprocessing_layers": [],
+      "sha256": "405bb20d574b347ec06ca6905a35ba5e45f641e8f917e6dc2da16735657d4906",
+      "size_bytes": 103174688,
+      "total_parameter_count": 25783873,
+      "trainable_parameter_count": 25783873,
+      "trainable_weight_characteristics": {
+        "all_finite": true,
+        "count": 25783873,
+        "maximum": 0.1456054300069809,
+        "mean": -4.67049853502177e-07,
+        "minimum": -0.15199364721775055,
+        "percentile_method": "deterministic uniform-index sample proportional to each variable size, at most 100000 values overall",
+        "sampled_percentiles_1_50_99": [
+          -0.007587932357564569,
+          1.9698869436979294e-05,
+          0.00759110595099628
+        ],
+        "standard_deviation": 0.005006122857749039
+      }
+    },
+    {
+      "add_layer_count": 0,
+      "batch_normalization_layer_count": 0,
+      "hdf5_container": true,
+      "input_shape": [
+        null,
+        224,
+        224,
+        3
+      ],
+      "keras_loadable": true,
+      "layer_classes": [
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Flatten",
+        "Dense",
+        "Dropout",
+        "Dense"
+      ],
+      "layer_count": 10,
+      "loss": "binary_crossentropy",
+      "model_class": "Sequential",
+      "non_trainable_weight_count": 0,
+      "optimizer_class": "Adam",
+      "optimizer_learning_rate": 9.999999747378752e-05,
+      "output_activation": "sigmoid",
+      "output_shape": [
+        null,
+        1
+      ],
+      "path": "C:\\repos\\healchain\\fl_client\\models\\task_iid_5c_clean_0_initial.h5",
+      "preprocessing_layers": [],
+      "sha256": "405bb20d574b347ec06ca6905a35ba5e45f641e8f917e6dc2da16735657d4906",
+      "size_bytes": 103174688,
+      "total_parameter_count": 25783873,
+      "trainable_parameter_count": 25783873,
+      "trainable_weight_characteristics": {
+        "all_finite": true,
+        "count": 25783873,
+        "maximum": 0.1456054300069809,
+        "mean": -4.67049853502177e-07,
+        "minimum": -0.15199364721775055,
+        "percentile_method": "deterministic uniform-index sample proportional to each variable size, at most 100000 values overall",
+        "sampled_percentiles_1_50_99": [
+          -0.007587932357564569,
+          1.9698869436979294e-05,
+          0.00759110595099628
+        ],
+        "standard_deviation": 0.005006122857749039
+      }
+    },
+    {
+      "add_layer_count": 0,
+      "batch_normalization_layer_count": 0,
+      "hdf5_container": true,
+      "input_shape": [
+        null,
+        224,
+        224,
+        3
+      ],
+      "keras_loadable": true,
+      "layer_classes": [
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Flatten",
+        "Dense",
+        "Dropout",
+        "Dense"
+      ],
+      "layer_count": 10,
+      "loss": "binary_crossentropy",
+      "model_class": "Sequential",
+      "non_trainable_weight_count": 0,
+      "optimizer_class": "Adam",
+      "optimizer_learning_rate": 9.999999747378752e-05,
+      "output_activation": "sigmoid",
+      "output_shape": [
+        null,
+        1
+      ],
+      "path": "C:\\repos\\healchain\\fl_client\\models\\task_iid_5c_clean_1_initial.h5",
+      "preprocessing_layers": [],
+      "sha256": "405bb20d574b347ec06ca6905a35ba5e45f641e8f917e6dc2da16735657d4906",
+      "size_bytes": 103174688,
+      "total_parameter_count": 25783873,
+      "trainable_parameter_count": 25783873,
+      "trainable_weight_characteristics": {
+        "all_finite": true,
+        "count": 25783873,
+        "maximum": 0.1456054300069809,
+        "mean": -4.67049853502177e-07,
+        "minimum": -0.15199364721775055,
+        "percentile_method": "deterministic uniform-index sample proportional to each variable size, at most 100000 values overall",
+        "sampled_percentiles_1_50_99": [
+          -0.007587932357564569,
+          1.9698869436979294e-05,
+          0.00759110595099628
+        ],
+        "standard_deviation": 0.005006122857749039
+      }
+    },
+    {
+      "hdf5_container": true,
+      "keras_loadable": false,
+      "load_error_type": "OSError",
+      "path": "C:\\repos\\healchain\\global_model_initial_test.h5",
+      "sha256": "31b30a0043374776deba32b9ac8c3a2ddb5f90fe5fc1766b184c3c8534fb57e2",
+      "size_bytes": 6523904
+    },
+    {
+      "add_layer_count": 0,
+      "architecture_assessment": "not verified as ResNet-18",
+      "batch_normalization_layer_count": 0,
+      "hdf5_container": true,
+      "input_shape": [
+        null,
+        224,
+        224,
+        3
+      ],
+      "keras_loadable": true,
+      "layer_classes": [
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Conv2D",
+        "MaxPooling2D",
+        "Flatten",
+        "Dense",
+        "Dropout",
+        "Dense"
+      ],
+      "layer_count": 10,
+      "loss": "binary_crossentropy",
+      "model_class": "Sequential",
+      "non_trainable_weight_count": 0,
+      "optimizer_class": "Adam",
+      "optimizer_learning_rate": 9.999999747378752e-05,
+      "output_activation": "sigmoid",
+      "output_shape": [
+        null,
+        1
+      ],
+      "path": "C:\\Users\\Lenovo\\Downloads\\global_model_initial.h5",
+      "preprocessing_layers": [],
+      "pretrained_status": "cannot be established from checkpoint weights or available provenance",
+      "sha256": "405bb20d574b347ec06ca6905a35ba5e45f641e8f917e6dc2da16735657d4906",
+      "size_bytes": 103174688,
+      "total_parameter_count": 25783873,
+      "trainable_parameter_count": 25783873,
+      "trainable_weight_characteristics": {
+        "all_finite": true,
+        "count": 25783873,
+        "maximum": 0.1456054300069809,
+        "mean": -4.67049853502177e-07,
+        "minimum": -0.15199364721775055,
+        "percentile_method": "deterministic uniform-index sample proportional to each variable size, at most 100000 values overall",
+        "sampled_percentiles_1_50_99": [
+          -0.007587932357564569,
+          1.9698869436979294e-05,
+          0.00759110595099628
+        ],
+        "standard_deviation": 0.005006122857749039
+      }
+    }
+  ],
+  "preprocessing_diagnostic_scope": "validation only; supplied checkpoint is not ResNet-18",
+  "preprocessing_diagnostics": {
+    "candidates": {
+      "raw_0_255": {
+        "accuracy": 0.5,
+        "balanced_accuracy": 0.5,
+        "binary_crossentropy": 6.833452940202367,
+        "confusion_matrix_tn_fp_fn_tp": [
+          [
+            8,
+            0
+          ],
+          [
+            8,
+            0
+          ]
+        ],
+        "predicted_class_counts": {
+          "NORMAL_0": 16,
+          "PNEUMONIA_1": 0
+        },
+        "probability_min_max_mean_std": [
+          6.1455306989144365e-12,
+          0.003656090935692191,
+          0.00023874510062065008,
+          0.0008831768716628133
+        ],
+        "probability_percentiles_1_10_50_90_99": [
+          7.288190949188144e-12,
+          2.472660487820577e-11,
+          1.0539555339583728e-09,
+          8.038747614591557e-05,
+          0.003131393600051523
+        ],
+        "sample_count": 16
+      },
+      "rescale_0_1": {
+        "accuracy": 0.5,
+        "balanced_accuracy": 0.5,
+        "binary_crossentropy": 0.6915814313198652,
+        "confusion_matrix_tn_fp_fn_tp": [
+          [
+            8,
+            0
+          ],
+          [
+            8,
+            0
+          ]
+        ],
+        "predicted_class_counts": {
+          "NORMAL_0": 16,
+          "PNEUMONIA_1": 0
+        },
+        "probability_min_max_mean_std": [
+          0.4747124910354614,
+          0.4945024847984314,
+          0.4820921868085861,
+          0.0057812802270420256
+        ],
+        "probability_percentiles_1_10_50_90_99": [
+          0.47483076751232145,
+          0.4759669899940491,
+          0.4796469062566757,
+          0.4894199073314667,
+          0.4940401613712311
+        ],
+        "sample_count": 16
+      },
+      "rescale_minus1_plus1": {
+        "accuracy": 0.5,
+        "balanced_accuracy": 0.5,
+        "binary_crossentropy": 0.6929748255474297,
+        "confusion_matrix_tn_fp_fn_tp": [
+          [
+            8,
+            0
+          ],
+          [
+            8,
+            0
+          ]
+        ],
+        "predicted_class_counts": {
+          "NORMAL_0": 16,
+          "PNEUMONIA_1": 0
+        },
+        "probability_min_max_mean_std": [
+          0.45156627893447876,
+          0.49469494819641113,
+          0.4723759237676859,
+          0.009642971506780833
+        ],
+        "probability_percentiles_1_10_50_90_99": [
+          0.45264946669340134,
+          0.46250368654727936,
+          0.47243326902389526,
+          0.48349429666996,
+          0.4933216258883476
+        ],
+        "sample_count": 16
+      }
+    },
+    "class_counts": {
+      "NORMAL": 8,
+      "PNEUMONIA": 8
+    },
+    "resize_and_channels": "TensorFlow JPEG decode; grayscale-to-RGB for 3-channel input; tf.image.resize; channels-last",
+    "selection": "none; 16 validation examples are too small and checkpoint preprocessing provenance is unavailable",
+    "validation_sample_count": 16
+  },
+  "selected_checkpoint": {
+    "add_layer_count": 0,
+    "architecture_assessment": "not verified as ResNet-18",
+    "batch_normalization_layer_count": 0,
+    "hdf5_container": true,
+    "input_shape": [
+      null,
+      224,
+      224,
+      3
+    ],
+    "keras_loadable": true,
+    "layer_classes": [
+      "Conv2D",
+      "MaxPooling2D",
+      "Conv2D",
+      "MaxPooling2D",
+      "Conv2D",
+      "MaxPooling2D",
+      "Flatten",
+      "Dense",
+      "Dropout",
+      "Dense"
+    ],
+    "layer_count": 10,
+    "loss": "binary_crossentropy",
+    "model_class": "Sequential",
+    "non_trainable_weight_count": 0,
+    "optimizer_class": "Adam",
+    "optimizer_learning_rate": 9.999999747378752e-05,
+    "output_activation": "sigmoid",
+    "output_shape": [
+      null,
+      1
+    ],
+    "path": "C:\\Users\\Lenovo\\Downloads\\global_model_initial.h5",
+    "preprocessing_layers": [],
+    "pretrained_status": "cannot be established from checkpoint weights or available provenance",
+    "sha256": "405bb20d574b347ec06ca6905a35ba5e45f641e8f917e6dc2da16735657d4906",
+    "size_bytes": 103174688,
+    "total_parameter_count": 25783873,
+    "trainable_parameter_count": 25783873,
+    "trainable_weight_characteristics": {
+      "all_finite": true,
+      "count": 25783873,
+      "maximum": 0.1456054300069809,
+      "mean": -4.67049853502177e-07,
+      "minimum": -0.15199364721775055,
+      "percentile_method": "deterministic uniform-index sample proportional to each variable size, at most 100000 values overall",
+      "sampled_percentiles_1_50_99": [
+        -0.007587932357564569,
+        1.9698869436979294e-05,
+        0.00759110595099628
+      ],
+      "standard_deviation": 0.005006122857749039
+    }
+  },
+  "test_split_accessed": false,
+  "training_performed": false
+}

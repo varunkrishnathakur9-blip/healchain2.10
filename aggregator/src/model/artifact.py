@@ -220,7 +220,12 @@ def _serialize_model(model: Any) -> dict:
     if not isinstance(weights, list):
         raise TypeError("Model weights must be a list")
 
-    return {
+    artifact = {
         "weights": weights,
         "num_parameters": len(weights),
     }
+    layout = getattr(model, "parameter_layout", None)
+    if layout is not None:
+        artifact["parameter_layout"] = layout
+        artifact["non_trainable_state"] = getattr(model, "non_trainable_state", [])
+    return artifact

@@ -704,3 +704,7 @@ No GPU metrics:
 Markdown or encoding artifacts in old reports:
 
 - Regenerate reports using `monitor_protocol_performance.py`.
+
+## FL learning-pipeline validation (2026-12-18)
+
+The latest model-layout and ChestXRay data audit is documented in the repository-root [FL learning pipeline audit](../FL_LEARNING_PIPELINE_AUDIT.md) and [baseline validation report](../FL_BASELINE_VALIDATION_REPORT.md). Raw JSON, harnesses and separate content-deduplicated partition manifests are in [`fl_baseline_validation/`](fl_baseline_validation/). The supplied checkpoint was verified as a Sequential CNN, not ResNet-18; no real-image FL learning results were produced. Do not use the synthetic numerical reconstruction fixture as model-performance evidence.

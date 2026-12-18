@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
@@ -19,6 +20,15 @@ import requests
 
 from utils.logging import get_logger
 from model.vector_model import VectorModel
+
+_REPOSITORY_ROOT = str(Path(__file__).resolve().parents[3])
+if _REPOSITORY_ROOT not in sys.path:
+    sys.path.append(_REPOSITORY_ROOT)
+
+from healchain_learning.model_layout import (  # noqa: E402
+    read_h5_trainable_parameters,
+    validate_parameter_layout,
+)
 
 logger = get_logger("model.loader")
 
@@ -90,7 +100,23 @@ def _load_json_vector_model(path: Path, static_accuracy: Optional[float]) -> Vec
     weights = payload.get("weights")
     if not isinstance(weights, list):
         raise ValueError("Model JSON field 'weights' must be a list")
-    return VectorModel(weights, static_accuracy=static_accuracy)
+    layout = payload.get("parameter_layout")
+    if layout is None:
+        raise ValueError("Model JSON must include a validated parameter_layout")
+    layout = validate_parameter_layout(layout)
+    if len(weights) != layout["num_parameters"]:
+        raise ValueError("Model JSON weights do not match the declared parameter layout")
+    non_trainable_state = payload.get("non_trainable_state", [])
+    if not isinstance(non_trainable_state, list):
+        raise ValueError("Model JSON non_trainable_state must be a list")
+    if non_trainable_state and layout is None:
+        raise ValueError("Model JSON state requires a validated parameter layout")
+    return VectorModel(
+        weights,
+        static_accuracy=static_accuracy,
+        parameter_layout=layout,
+        non_trainable_state=non_trainable_state,
+    )
 
 
 def _load_h5_vector_model(path: Path, static_accuracy: Optional[float]) -> VectorModel:
@@ -102,48 +128,21 @@ def _load_h5_vector_model(path: Path, static_accuracy: Optional[float]) -> Vecto
             "Install with: pip install h5py"
         ) from e
 
-    flat_weights = []
-    with h5py.File(path, "r") as f:
-        root = f["model_weights"] if "model_weights" in f else f
-
-        # Preferred deterministic Keras ordering.
-        layer_names = root.attrs.get("layer_names")
-        if layer_names is not None:
-            for lname_raw in layer_names:
-                lname = lname_raw.decode() if isinstance(lname_raw, (bytes, bytearray)) else str(lname_raw)
-                if lname not in root:
-                    continue
-                layer_group = root[lname]
-                weight_names = layer_group.attrs.get("weight_names", [])
-                for wname_raw in weight_names:
-                    wname = (
-                        wname_raw.decode() if isinstance(wname_raw, (bytes, bytearray)) else str(wname_raw)
-                    )
-                    if wname not in layer_group:
-                        continue
-                    arr = layer_group[wname][()]
-                    try:
-                        flat_weights.extend(arr.reshape(-1).astype("float64").tolist())
-                    except Exception:
-                        # Defensive fallback
-                        flat_weights.extend([float(x) for x in arr.reshape(-1)])
-        else:
-            # Generic deterministic traversal fallback.
-            def _visit(name, obj):
-                if hasattr(obj, "shape") and callable(getattr(obj, "__getitem__", None)):
-                    arr = obj[()]
-                    try:
-                        flat_weights.extend(arr.reshape(-1).astype("float64").tolist())
-                    except Exception:
-                        flat_weights.extend([float(x) for x in arr.reshape(-1)])
-
-            root.visititems(_visit)
+    try:
+        flat_weights, parameter_layout, non_trainable_state = read_h5_trainable_parameters(path)
+    except Exception as e:
+        raise ValueError(f"Cannot establish an ordered trainable parameter layout for H5 model: {path}") from e
 
     if not flat_weights:
         raise ValueError(f"No weights found in model file: {path}")
 
     logger.info(f"[ModelLoader] Loaded {len(flat_weights)} flattened weights from {path.name}")
-    return VectorModel(flat_weights, static_accuracy=static_accuracy)
+    return VectorModel(
+        flat_weights,
+        static_accuracy=static_accuracy,
+        parameter_layout=parameter_layout,
+        non_trainable_state=non_trainable_state,
+    )
 
 
 def load_base_model_from_link(

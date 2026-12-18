@@ -174,24 +174,19 @@ def run_task(task, miner_addr, progress_callback=None, miner_private_key_overrid
     stage_start = time.perf_counter()
     try:
         model = load_model_from_task(task)
-        print(f"[M3] ✅ Initial model loaded")
-        # Inspect model input shape and first layer
-        try:
-            if hasattr(model, 'model'):
-                print("[DEBUG] Model input shape:", model.model.input_shape)
-                print("[DEBUG] Model summary:")
-                model.model.summary()
-            else:
-                print("[DEBUG] Model input shape:", model.input_shape)
-                print("[DEBUG] Model summary:")
-                model.summary()
-        except Exception as e:
-            print(f"[DEBUG] Could not print model summary: {e}")
-    except Exception as e:
-        print(f"[M3] ❌ Failed to load model: {e}")
-        print(f"[M3] Falling back to local SimpleCNN")
-        from training.model import SimpleCNN
-        model = SimpleCNN()
+    except Exception as exc:
+        print(f"[M3] ❌ Failed to load task model: {exc}")
+        raise RuntimeError(
+            "Task model loading failed; refusing to substitute a different architecture"
+        ) from exc
+    print(f"[M3] ✅ Initial model loaded")
+    # Inspect model input shape and first layer without printing parameter values.
+    try:
+        model_object = getattr(model, "model", model)
+        print("[DEBUG] Model input shape:", model_object.input_shape)
+        print("[DEBUG] Model layers:", [layer.__class__.__name__ for layer in model_object.layers])
+    except Exception as exc:
+        print(f"[DEBUG] Could not inspect model metadata: {exc}")
     timings["model_load_sec"] = time.perf_counter() - stage_start
 
     # Step 2: Load Dataset

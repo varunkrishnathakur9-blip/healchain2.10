@@ -43,6 +43,9 @@ def _load_sparse_json_artifact(task_id: str, artifact_bytes: bytes):
     weights = payload.get("weights")
     if not isinstance(weights, list):
         raise ValueError("Invalid JSON model artifact: missing 'weights' list")
+    declared_count = payload.get("num_parameters")
+    if declared_count is not None and declared_count != len(weights):
+        raise ValueError("Model artifact num_parameters does not match its weights list")
 
     h5_path = MODELS_DIR / f"{task_id}_initial.h5"
     if not h5_path.exists():
@@ -53,14 +56,41 @@ def _load_sparse_json_artifact(task_id: str, artifact_bytes: bytes):
 
     from training.model import load_model_checkpoint
     model = load_model_checkpoint(h5_path)
-    if not hasattr(model, "set_weights_custom"):
-        raise TypeError("Loaded model wrapper missing set_weights_custom()")
-
-    model.set_weights_custom(weights)
+    _apply_model_artifact(model, payload)
     print(
         f"[Model] Applied JSON artifact weights for {task_id} "
         f"(len={len(weights)}) on base checkpoint {h5_path}"
     )
+    return model
+
+
+def _apply_model_artifact(model, payload: dict):
+    """Apply a trainable-only artifact while validating layout and BN state."""
+    weights = payload.get("weights") if isinstance(payload, dict) else None
+    if not isinstance(weights, list):
+        raise ValueError("Invalid JSON model artifact: missing 'weights' list")
+    declared_count = payload.get("num_parameters")
+    if declared_count is not None and declared_count != len(weights):
+        raise ValueError("Model artifact num_parameters does not match its weights list")
+
+    if not hasattr(model, "set_weights_custom"):
+        raise TypeError("Loaded model wrapper missing set_weights_custom()")
+
+    layout = payload.get("parameter_layout")
+    if layout is None:
+        raise ValueError("Model artifact must include a validated parameter_layout")
+    from healchain_learning.model_layout import validate_parameter_layout
+
+    layout = validate_parameter_layout(layout)
+    if layout["num_parameters"] != len(weights):
+        raise ValueError("Model artifact parameter layout does not match its weights list")
+    layout_sha256 = layout["sha256"]
+    model.set_weights_custom(weights, expected_layout_sha256=layout_sha256)
+
+    if "non_trainable_state" in payload:
+        if not hasattr(model, "set_non_trainable_state_custom"):
+            raise TypeError("Loaded model wrapper cannot restore non-trainable checkpoint state")
+        model.set_non_trainable_state_custom(payload["non_trainable_state"])
     return model
 
 

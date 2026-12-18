@@ -1,5 +1,7 @@
 import tensorflow as tf
 import torch
+from pathlib import Path
+import sys
 from tensorflow.keras.layers import (
     Conv2D,
     BatchNormalization,
@@ -13,6 +15,17 @@ from tensorflow.keras.layers import (
 )
 from tensorflow.keras.models import Model
 import numpy as np
+
+_REPOSITORY_ROOT = str(Path(__file__).resolve().parents[3])
+if _REPOSITORY_ROOT not in sys.path:
+    sys.path.append(_REPOSITORY_ROOT)
+
+from healchain_learning.model_layout import (  # noqa: E402
+    assign_non_trainable_state,
+    assign_trainable_parameters,
+    build_model_parameter_layout,
+    flatten_trainable_variables,
+)
 
 
 def _get_weights(self):
@@ -44,8 +57,9 @@ class KerasModelWrapper(Model):
     def __init__(self, model):
         super().__init__()
         self.model = model
-        # Store initial weights to compute pseudo-gradients later
-        self.initial_weights = [w.numpy() for w in self.model.trainable_variables]
+        # Keep independent copies for the existing W_t - W_local update rule.
+        self.initial_weights = [np.array(w.numpy(), copy=True) for w in self.model.trainable_variables]
+        self.parameter_layout = build_model_parameter_layout(self.model)
 
     def parameters(self):
         """
@@ -61,9 +75,14 @@ class KerasModelWrapper(Model):
         # This represents the direction of descent (approx gradient)
         for i, w in enumerate(self.model.trainable_variables):
             if i < len(self.initial_weights):
-                # gradient ~ (old - new) because w_new = w_old - lr * grad
-                diff = self.initial_weights[i] - w.numpy()
+                if tuple(self.initial_weights[i].shape) != tuple(w.shape):
+                    raise ValueError("Trainable model variable shape changed during local training")
+                # The pseudo-gradient convention remains W_t - W_local.
+                diff = self.initial_weights[i] - np.array(w.numpy(), copy=True)
                 params.append(MockParam(torch.tensor(diff)))
+
+        if len(params) != len(self.initial_weights):
+            raise ValueError("Trainable model variable count changed during local training")
         
         return params
 
@@ -71,23 +90,20 @@ class KerasModelWrapper(Model):
         return self.model(inputs, training=training)
 
     def get_weights_custom(self):
-        """For aggregator compatibility"""
-        weights = []
-        for layer_weights in self.model.get_weights():
-            weights.extend(layer_weights.flatten().tolist())
-        return weights
+        """Flatten trainable variables in the canonical FL update order."""
+        return flatten_trainable_variables(self.model.trainable_variables)
 
-    def set_weights_custom(self, weights):
-        """For aggregator compatibility"""
-        weight_idx = 0
-        new_weights = []
-        for layer in self.model.trainable_variables:
-            shape = layer.shape
-            size = np.prod(shape)
-            w = np.array(weights[weight_idx : weight_idx + size]).reshape(shape)
-            new_weights.append(w)
-            weight_idx += size
-        self.model.set_weights(new_weights)
+    def set_weights_custom(self, weights, *, expected_layout_sha256=None):
+        """Assign trainable values only and preserve non-trainable global state."""
+        self.parameter_layout = assign_trainable_parameters(
+            self.model,
+            weights,
+            expected_layout_sha256=expected_layout_sha256,
+        )
+
+    def set_non_trainable_state_custom(self, state):
+        """Restore named non-trainable checkpoint state from an artifact."""
+        assign_non_trainable_state(self.model, state)
 
 
 def SimpleModel(input_features=4096, output_classes=2):

@@ -1,0 +1,432 @@
+{
+  "nested_chest_xray_copy": {},
+  "nested_copy_overlap_with_outer": {},
+  "note": "Content-level SHA-256 membership and Pillow decode validation; split files are not modified.",
+  "partitions": {
+    "train_iid_3_clients": {
+      "client_count": 3,
+      "clients": [
+        {
+          "class_counts": {
+            "NORMAL": 447,
+            "PNEUMONIA": 1292
+          },
+          "client": "client_01",
+          "duplicate_content_groups": 3,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 3,
+          "image_count": 1739,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1736,
+          "valid_image_count": 1739
+        },
+        {
+          "class_counts": {
+            "NORMAL": 447,
+            "PNEUMONIA": 1292
+          },
+          "client": "client_02",
+          "duplicate_content_groups": 2,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 2,
+          "image_count": 1739,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1737,
+          "valid_image_count": 1739
+        },
+        {
+          "class_counts": {
+            "NORMAL": 447,
+            "PNEUMONIA": 1291
+          },
+          "client": "client_03",
+          "duplicate_content_groups": 5,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 5,
+          "image_count": 1738,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1733,
+          "valid_image_count": 1738
+        }
+      ],
+      "duplicate_excess_across_clients": 16,
+      "duplicate_excess_within_clients": 10,
+      "invalid_image_count": 0,
+      "partition_image_count": 5216,
+      "partition_unique_content_count": 5190,
+      "source_train_missing_content_count": 0,
+      "unexpected_content_count": 0
+    },
+    "train_iid_5_clients": {
+      "client_count": 5,
+      "clients": [
+        {
+          "class_counts": {
+            "NORMAL": 269,
+            "PNEUMONIA": 775
+          },
+          "client": "client_01",
+          "duplicate_content_groups": 0,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 0,
+          "image_count": 1044,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1044,
+          "valid_image_count": 1044
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_02",
+          "duplicate_content_groups": 0,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 0,
+          "image_count": 1043,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1043,
+          "valid_image_count": 1043
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_03",
+          "duplicate_content_groups": 0,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 0,
+          "image_count": 1043,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1043,
+          "valid_image_count": 1043
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_04",
+          "duplicate_content_groups": 2,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 2,
+          "image_count": 1043,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1041,
+          "valid_image_count": 1043
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_05",
+          "duplicate_content_groups": 1,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 1,
+          "image_count": 1043,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1042,
+          "valid_image_count": 1043
+        }
+      ],
+      "duplicate_excess_across_clients": 23,
+      "duplicate_excess_within_clients": 3,
+      "invalid_image_count": 0,
+      "partition_image_count": 5216,
+      "partition_unique_content_count": 5190,
+      "source_train_missing_content_count": 0,
+      "unexpected_content_count": 0
+    },
+    "train_iid_5_clients_2": {
+      "client_count": 5,
+      "clients": [
+        {
+          "class_counts": {
+            "NORMAL": 269,
+            "PNEUMONIA": 775
+          },
+          "client": "client_01",
+          "duplicate_content_groups": 0,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 0,
+          "image_count": 1044,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1044,
+          "valid_image_count": 1044
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_02",
+          "duplicate_content_groups": 0,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 0,
+          "image_count": 1043,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1043,
+          "valid_image_count": 1043
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_03",
+          "duplicate_content_groups": 0,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 0,
+          "image_count": 1043,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1043,
+          "valid_image_count": 1043
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_04",
+          "duplicate_content_groups": 2,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 2,
+          "image_count": 1043,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1041,
+          "valid_image_count": 1043
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_05",
+          "duplicate_content_groups": 1,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 1,
+          "image_count": 1043,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1042,
+          "valid_image_count": 1043
+        }
+      ],
+      "duplicate_excess_across_clients": 23,
+      "duplicate_excess_within_clients": 3,
+      "invalid_image_count": 0,
+      "partition_image_count": 5216,
+      "partition_unique_content_count": 5190,
+      "source_train_missing_content_count": 0,
+      "unexpected_content_count": 0
+    },
+    "train_non_iid_3_clients": {
+      "client_count": 3,
+      "clients": [
+        {
+          "class_counts": {
+            "NORMAL": 537,
+            "PNEUMONIA": 388
+          },
+          "client": "client_01",
+          "duplicate_content_groups": 0,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 0,
+          "image_count": 925,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 925,
+          "valid_image_count": 925
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 3100
+          },
+          "client": "client_02",
+          "duplicate_content_groups": 13,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 14,
+          "image_count": 3368,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 3354,
+          "valid_image_count": 3368
+        },
+        {
+          "class_counts": {
+            "NORMAL": 536,
+            "PNEUMONIA": 387
+          },
+          "client": "client_03",
+          "duplicate_content_groups": 1,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 1,
+          "image_count": 923,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 922,
+          "valid_image_count": 923
+        }
+      ],
+      "duplicate_excess_across_clients": 11,
+      "duplicate_excess_within_clients": 15,
+      "invalid_image_count": 0,
+      "partition_image_count": 5216,
+      "partition_unique_content_count": 5190,
+      "source_train_missing_content_count": 0,
+      "unexpected_content_count": 0
+    },
+    "train_non_iid_5_clients": {
+      "client_count": 5,
+      "clients": [
+        {
+          "class_counts": {
+            "NORMAL": 358,
+            "PNEUMONIA": 259
+          },
+          "client": "client_01",
+          "duplicate_content_groups": 0,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 0,
+          "image_count": 617,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 617,
+          "valid_image_count": 617
+        },
+        {
+          "class_counts": {
+            "NORMAL": 134,
+            "PNEUMONIA": 1550
+          },
+          "client": "client_02",
+          "duplicate_content_groups": 2,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 2,
+          "image_count": 1684,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1682,
+          "valid_image_count": 1684
+        },
+        {
+          "class_counts": {
+            "NORMAL": 358,
+            "PNEUMONIA": 258
+          },
+          "client": "client_03",
+          "duplicate_content_groups": 0,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 0,
+          "image_count": 616,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 616,
+          "valid_image_count": 616
+        },
+        {
+          "class_counts": {
+            "NORMAL": 134,
+            "PNEUMONIA": 1550
+          },
+          "client": "client_04",
+          "duplicate_content_groups": 7,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 7,
+          "image_count": 1684,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 1677,
+          "valid_image_count": 1684
+        },
+        {
+          "class_counts": {
+            "NORMAL": 357,
+            "PNEUMONIA": 258
+          },
+          "client": "client_05",
+          "duplicate_content_groups": 0,
+          "duplicate_content_with_conflicting_class_count": 0,
+          "duplicate_image_excess_count": 0,
+          "image_count": 615,
+          "invalid_image_count": 0,
+          "invalid_reasons": {},
+          "unique_content_count": 615,
+          "valid_image_count": 615
+        }
+      ],
+      "duplicate_excess_across_clients": 17,
+      "duplicate_excess_within_clients": 9,
+      "invalid_image_count": 0,
+      "partition_image_count": 5216,
+      "partition_unique_content_count": 5190,
+      "source_train_missing_content_count": 0,
+      "unexpected_content_count": 0
+    }
+  },
+  "schema": "healchain-chestxray-content-audit-v1",
+  "source_split_content_overlap": {
+    "train_test_content_count": 0,
+    "train_val_content_count": 0,
+    "val_test_content_count": 0
+  },
+  "source_splits": {
+    "test": {
+      "class_counts": {
+        "NORMAL": 234,
+        "PNEUMONIA": 390
+      },
+      "duplicate_content_groups": 6,
+      "duplicate_content_with_conflicting_class_count": 0,
+      "duplicate_image_excess_count": 6,
+      "image_count": 624,
+      "invalid_image_count": 0,
+      "invalid_reasons": {},
+      "unique_content_count": 618,
+      "valid_image_count": 624
+    },
+    "train": {
+      "class_counts": {
+        "NORMAL": 1341,
+        "PNEUMONIA": 3875
+      },
+      "duplicate_content_groups": 24,
+      "duplicate_content_with_conflicting_class_count": 0,
+      "duplicate_image_excess_count": 26,
+      "image_count": 5216,
+      "invalid_image_count": 0,
+      "invalid_reasons": {},
+      "unique_content_count": 5190,
+      "valid_image_count": 5216
+    },
+    "val": {
+      "class_counts": {
+        "NORMAL": 8,
+        "PNEUMONIA": 8
+      },
+      "duplicate_content_groups": 0,
+      "duplicate_content_with_conflicting_class_count": 0,
+      "duplicate_image_excess_count": 0,
+      "image_count": 16,
+      "invalid_image_count": 0,
+      "invalid_reasons": {},
+      "unique_content_count": 16,
+      "valid_image_count": 16
+    }
+  }
+}
