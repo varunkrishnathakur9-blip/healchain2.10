@@ -621,3 +621,7 @@ All required modules implemented:
 *BSGS Algorithm: ✅ FIXED & VALIDATED*  
 *Test Suite: ✅ 100% PASS RATE*  
 *Compliance: ✅ 100% (9/9 components)*
+
+## Learning-pipeline audit update (2026-12-18)
+
+The root `FL_LEARNING_PIPELINE_AUDIT.md` and `FL_BASELINE_VALIDATION_REPORT.md` supersede broad README claims where they conflict with current evidence. Aggregator H5 loading now uses ordered Keras metadata and a trainable-only layout with separately retained non-trainable state. Flat JSON model artifacts must include a validated `parameter_layout`; older layout-less artifacts are rejected and must be reserialized against their matching H5 template. The tested synthetic two-round reconstruction matches an independent direct-weight oracle; no ResNet-18 checkpoint was verified and no real ChestXRay FL performance was measured. The legacy dense test remains failing and dense aggregation is not validated.

@@ -1,0 +1,122 @@
+{
+  "aggregator_module_path": "C:\\repos\\healchain\\aggregator\\src\\model\\loader.py",
+  "chestxray_training_performed": false,
+  "cross_process_layout_match": true,
+  "evidence_type": "isolated production-function numerical test using synthetic inputs",
+  "fl_module_path": "C:\\repos\\healchain\\fl_client\\src\\training\\model.py",
+  "plaintext_fedavg_status": "numerically verified for the synthetic two-round fixture only",
+  "selected_checkpoint": "C:\\Users\\Lenovo\\Downloads\\global_model_initial.h5",
+  "selected_checkpoint_architecture": "Sequential",
+  "selected_checkpoint_layout_sha256": "4d244cbc573bd3b838f63c0e5fd912fe290e9b989af7d8bfc7af07bcdbe0fe28",
+  "selected_checkpoint_trainable_parameters": 25783873,
+  "synthetic_model": {
+    "architecture": "tiny residual CNN with BatchNormalization and projection shortcut; not ResNet-18",
+    "layout_sha256": "e855456d854496825dbb1620bc1d918d54928109d59bd6af92874a38676a22f6",
+    "mismatched_layout_rejected": true,
+    "missing_layout_rejected_aggregator": true,
+    "missing_layout_rejected_fl_client": true,
+    "round1": {
+      "artifact_hash": "1cedc9fed7e1e8cd952f7e66b413463c1989a9346ddbbf3937af04c0620b14da",
+      "delta_equation_identity_max_abs_error": 1.4551915228366852e-11,
+      "dimension": 275,
+      "layout_sha256": "e855456d854496825dbb1620bc1d918d54928109d59bd6af92874a38676a22f6",
+      "miners": [
+        {
+          "aggregation_weight": 1,
+          "local_batchnorm_state_changed": true,
+          "name": "miner-1",
+          "production_extraction_max_abs_error": 5.820766091346741e-11,
+          "pseudo_gradient_finite": true,
+          "pseudo_gradient_l2": 0.01663451722353378,
+          "pseudo_gradient_max_abs": 0.004264727234840393,
+          "synthetic_class_counts": {
+            "0": 3,
+            "1": 3
+          },
+          "training_samples": 6
+        },
+        {
+          "aggregation_weight": 3,
+          "local_batchnorm_state_changed": true,
+          "name": "miner-2",
+          "production_extraction_max_abs_error": 0.0,
+          "pseudo_gradient_finite": true,
+          "pseudo_gradient_l2": 0.014823911691356861,
+          "pseudo_gradient_max_abs": 0.002858293242752552,
+          "synthetic_class_counts": {
+            "0": 3,
+            "1": 3
+          },
+          "training_samples": 6
+        }
+      ],
+      "non_trainable_global_state_preserved": true,
+      "round": 1,
+      "weighted_trainable_direct_oracle_max_abs_error": 5.960464477539063e-08,
+      "weighted_trainable_direct_oracle_relative_l2_error": 2.8449154949136656e-08
+    },
+    "round1_checkpoint_round_trip": {
+      "artifact_weights_match": true,
+      "checkpoint": "C:\\Users\\Lenovo\\AppData\\Local\\Temp\\healchain_fl_reconstruction_pubq1ho5\\round1_global.h5",
+      "layout_sha256": "e855456d854496825dbb1620bc1d918d54928109d59bd6af92874a38676a22f6",
+      "non_trainable_state_preserved_from_base": true,
+      "non_trainable_state_round_trip_exact": true,
+      "prediction_max_abs_error": 0.0,
+      "reload_max_abs_weight_error": 0.0,
+      "trainable_parameters": 275
+    },
+    "round2": {
+      "artifact_hash": "acbc3e16d81258a75b3b52536423df6a393ff0a4709269c05c574dd03a78821d",
+      "delta_equation_identity_max_abs_error": 7.275957614183426e-11,
+      "dimension": 275,
+      "layout_sha256": "e855456d854496825dbb1620bc1d918d54928109d59bd6af92874a38676a22f6",
+      "miners": [
+        {
+          "aggregation_weight": 1,
+          "local_batchnorm_state_changed": true,
+          "name": "miner-1",
+          "production_extraction_max_abs_error": 1.1641532182693481e-10,
+          "pseudo_gradient_finite": true,
+          "pseudo_gradient_l2": 0.027668741642545028,
+          "pseudo_gradient_max_abs": 0.006002739071846008,
+          "synthetic_class_counts": {
+            "0": 3,
+            "1": 3
+          },
+          "training_samples": 6
+        },
+        {
+          "aggregation_weight": 3,
+          "local_batchnorm_state_changed": true,
+          "name": "miner-2",
+          "production_extraction_max_abs_error": 5.820766091346741e-11,
+          "pseudo_gradient_finite": true,
+          "pseudo_gradient_l2": 0.013669105759354129,
+          "pseudo_gradient_max_abs": 0.004725977778434753,
+          "synthetic_class_counts": {
+            "0": 3,
+            "1": 3
+          },
+          "training_samples": 6
+        }
+      ],
+      "non_trainable_global_state_preserved": true,
+      "round": 2,
+      "weighted_trainable_direct_oracle_max_abs_error": 5.960464477539063e-08,
+      "weighted_trainable_direct_oracle_relative_l2_error": 2.495695591038357e-08
+    },
+    "round2_checkpoint_round_trip": {
+      "artifact_weights_match": true,
+      "checkpoint": "C:\\Users\\Lenovo\\AppData\\Local\\Temp\\healchain_fl_reconstruction_pubq1ho5\\round2_global.h5",
+      "layout_sha256": "e855456d854496825dbb1620bc1d918d54928109d59bd6af92874a38676a22f6",
+      "non_trainable_state_preserved_from_base": true,
+      "non_trainable_state_round_trip_exact": true,
+      "prediction_max_abs_error": 0.0,
+      "reload_max_abs_weight_error": 0.0,
+      "trainable_parameters": 275
+    },
+    "single_miner_max_abs_error": 5.820766091346741e-11,
+    "trainable_parameters": 275,
+    "zero_update_max_abs_error": 0.0
+  }
+}

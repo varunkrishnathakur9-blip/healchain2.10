@@ -263,3 +263,9 @@ This section preserves detailed operational guidance from earlier documentation,
 - Backend and aggregator services healthy.
 - Miner has sufficient chain balance if on-chain calls are required.
 - Successful training and submission confirmed before switching to next miner.
+
+### Learning pipeline audit update (2026-12-18)
+
+`FL_LOCAL_DATASET_PATH` can point to one explicit class-folder partition containing `NORMAL/` and `PNEUMONIA/` image folders. The loader maps `NORMAL=0` and `PNEUMONIA=1`, decodes grayscale, converts to RGB, resizes to 224x224, and leaves pixel values as float `[0,255]`. The original `.npy` plus `labels.json` layout remains supported. Do not assume this input scaling matches a checkpoint whose preprocessing provenance is unknown. The 2026-12-18 audit found the supplied `global_model_initial.h5` is a Sequential CNN rather than ResNet-18; consult root `FL_LEARNING_PIPELINE_AUDIT.md` before claiming ResNet-18 or ChestXRay learning results.
+
+Updated global-model JSON artifacts must include the validated `parameter_layout` digest and the separate non-trainable state when present. Layout-less legacy JSON artifacts are rejected because vector length alone cannot prove parameter order; reserialize them against the matching H5 checkpoint before use.

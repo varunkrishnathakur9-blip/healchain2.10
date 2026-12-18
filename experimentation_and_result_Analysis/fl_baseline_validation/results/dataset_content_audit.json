@@ -1,0 +1,103 @@
+{
+  "nested_chest_xray_copy": {
+    "test": {
+      "class_counts": {
+        "NORMAL": 234,
+        "PNEUMONIA": 390
+      },
+      "duplicate_content_groups": 6,
+      "duplicate_content_with_conflicting_class_count": 0,
+      "duplicate_image_excess_count": 6,
+      "image_count": 624,
+      "invalid_image_count": 0,
+      "invalid_reasons": {},
+      "unique_content_count": 618,
+      "valid_image_count": 624
+    },
+    "train": {
+      "class_counts": {
+        "NORMAL": 1341,
+        "PNEUMONIA": 3875
+      },
+      "duplicate_content_groups": 24,
+      "duplicate_content_with_conflicting_class_count": 0,
+      "duplicate_image_excess_count": 26,
+      "image_count": 5216,
+      "invalid_image_count": 0,
+      "invalid_reasons": {},
+      "unique_content_count": 5190,
+      "valid_image_count": 5216
+    },
+    "val": {
+      "class_counts": {
+        "NORMAL": 8,
+        "PNEUMONIA": 8
+      },
+      "duplicate_content_groups": 0,
+      "duplicate_content_with_conflicting_class_count": 0,
+      "duplicate_image_excess_count": 0,
+      "image_count": 16,
+      "invalid_image_count": 0,
+      "invalid_reasons": {},
+      "unique_content_count": 16,
+      "valid_image_count": 16
+    }
+  },
+  "nested_copy_overlap_with_outer": {
+    "test": 618,
+    "train": 5190,
+    "val": 16
+  },
+  "note": "Source train/validation/test content hashed; partition copy content hashing was skipped and path-level partition audit is separate.",
+  "partitions": {},
+  "schema": "healchain-chestxray-content-audit-v1",
+  "source_split_content_overlap": {
+    "train_test_content_count": 0,
+    "train_val_content_count": 0,
+    "val_test_content_count": 0
+  },
+  "source_splits": {
+    "test": {
+      "class_counts": {
+        "NORMAL": 234,
+        "PNEUMONIA": 390
+      },
+      "duplicate_content_groups": 6,
+      "duplicate_content_with_conflicting_class_count": 0,
+      "duplicate_image_excess_count": 6,
+      "image_count": 624,
+      "invalid_image_count": 0,
+      "invalid_reasons": {},
+      "unique_content_count": 618,
+      "valid_image_count": 624
+    },
+    "train": {
+      "class_counts": {
+        "NORMAL": 1341,
+        "PNEUMONIA": 3875
+      },
+      "duplicate_content_groups": 24,
+      "duplicate_content_with_conflicting_class_count": 0,
+      "duplicate_image_excess_count": 26,
+      "image_count": 5216,
+      "invalid_image_count": 0,
+      "invalid_reasons": {},
+      "unique_content_count": 5190,
+      "valid_image_count": 5216
+    },
+    "val": {
+      "class_counts": {
+        "NORMAL": 8,
+        "PNEUMONIA": 8
+      },
+      "duplicate_content_groups": 0,
+      "duplicate_content_with_conflicting_class_count": 0,
+      "duplicate_image_excess_count": 0,
+      "image_count": 16,
+      "invalid_image_count": 0,
+      "invalid_reasons": {},
+      "unique_content_count": 16,
+      "valid_image_count": 16
+    }
+  }
+}
