@@ -74,6 +74,65 @@ async function main() {
     return { revealGas, revealGasEach, finalizeGas: finalizeReceipt.gasUsed };
   }
 
+  async function selectiveRevealCase(
+    label: string, scores: bigint[], revealIndices: number[], expectedMedian: bigint,
+    expectedEffective: bigint[], expectedTotal: bigint, maliciousIndices: number[] = [],
+  ) {
+    const taskID = `INCENTIVE-V2-SELECTIVE-${label}`;
+    const taskMiners = miners.slice(0, 5);
+    const fixture = await publish(taskID, taskMiners, scores);
+    for (const index of revealIndices) {
+      await reward.connect(taskMiners[index]).revealScore(
+        taskID, scores[index], fixture.nonces[index], fixture.scoreCommits[index],
+      );
+    }
+    await ethers.provider.send("evm_increaseTime", [172801]);
+    await ethers.provider.send("evm_mine", []);
+    await reward.finalizeRewardScores(taskID);
+
+    const settlement = await reward.incentiveSettlements(taskID);
+    const effective = await Promise.all(taskMiners.map((miner: any) =>
+      reward.effectiveRewardScore(taskID, miner.address)));
+    equal(settlement.revealCount, BigInt(revealIndices.length));
+    equal(settlement.medianCap, expectedMedian);
+    equal(settlement.effectiveTotal, expectedTotal);
+    deepEqual(effective, expectedEffective);
+
+    const minerBefore = await Promise.all(taskMiners.map((miner: any) => ethers.provider.getBalance(miner.address)));
+    const aggregatorBefore = await ethers.provider.getBalance(aggregator.address);
+    const publisherBefore = await ethers.provider.getBalance(publisher.address);
+    await reward.connect(owner).distribute(taskID);
+    const minerAfter = await Promise.all(taskMiners.map((miner: any) => ethers.provider.getBalance(miner.address)));
+    const minerPayouts = minerAfter.map((balance: bigint, index: number) => balance - minerBefore[index]);
+    const aggregatorReward = (await ethers.provider.getBalance(aggregator.address)) - aggregatorBefore;
+    const publisherRefund = (await ethers.provider.getBalance(publisher.address)) - publisherBefore;
+    const minerRewardTotal = minerPayouts.reduce((sum: bigint, value: bigint) => sum + value, 0n);
+    const attackerReward = maliciousIndices.reduce((sum, index) => sum + minerPayouts[index], 0n);
+    const pool = parseEther("1");
+    equal(minerRewardTotal + aggregatorReward + publisherRefund, pool);
+    equal(await escrow.escrowBalance(taskID), 0n);
+    selectiveRevealResults.push({
+      label,
+      acceptedCount: taskMiners.length,
+      validRevealCount: revealIndices.length,
+      validRevealIndices: revealIndices,
+      withheldIndices: taskMiners.map((_: unknown, index: number) => index).filter(index => !revealIndices.includes(index)),
+      maliciousIndices,
+      medianCap: String(settlement.medianCap),
+      effectiveScores: effective.map(String),
+      effectiveTotal: String(settlement.effectiveTotal),
+      minerPayoutsWei: minerPayouts.map(String),
+      maliciousPayoutWei: String(attackerReward),
+      honestPayoutWei: String(minerRewardTotal - attackerReward),
+      aggregatorRewardWei: String(aggregatorReward),
+      publisherRefundWei: String(publisherRefund),
+      rewardPoolWei: String(pool),
+      rewardPoolConserved: minerRewardTotal + aggregatorReward + publisherRefund === pool,
+    });
+  }
+
+  const selectiveRevealResults: any[] = [];
+
   const inflationTask = "INCENTIVE-V2-INFLATION";
   const inflationMiners = miners.slice(0, 5);
   const inflationScores = [100n, 100n, 100n, 100n, 10000n];
@@ -238,6 +297,27 @@ async function main() {
   equal(partialTwoState.medianCap, 25n);
   deepEqual(await Promise.all(partialMiners.map((miner: any) => reward.effectiveRewardScore(partialTwoTask, miner.address))), [10n, 25n, 0n]);
 
+  await selectiveRevealCase(
+    "one_honest_withheld", [10n, 20n, 30n, 40n, 50n], [0, 1, 2, 3],
+    25n, [10n, 20n, 25n, 25n, 0n], 80n,
+  );
+  await selectiveRevealCase(
+    "two_honest_withheld", [10n, 20n, 30n, 40n, 50n], [0, 1, 2],
+    20n, [10n, 20n, 20n, 0n, 0n], 50n,
+  );
+  await selectiveRevealCase(
+    "colluders_majority_valid", [100n, 200n, 300n, 10000n, 10000n], [0, 3, 4],
+    10000n, [100n, 0n, 0n, 10000n, 10000n], 20100n, [3, 4],
+  );
+  await selectiveRevealCase(
+    "single_valid_reveal", [30n, 40n, 50n, 60n, 70n], [0],
+    30n, [30n, 0n, 0n, 0n, 0n], 30n,
+  );
+  await selectiveRevealCase(
+    "no_valid_reveals", [0n, 0n, 0n, 0n, 0n], [],
+    0n, [0n, 0n, 0n, 0n, 0n], 0n,
+  );
+
   const maximumScore = (BigInt(1) << BigInt(128)) - BigInt(1);
   const maximumScoreTask = "INCENTIVE-V2-MAX-SCORE";
   const maximumScoreFixture = await publish(maximumScoreTask, [miners[0]], [maximumScore]);
@@ -360,6 +440,7 @@ async function main() {
     heterogeneousFiveEffectiveScores: [20, 40, 60, 60, 60],
     unrevealedScoreExcludedMedian: partialState.medianCap.toString(),
     twoEligibleMedian: partialTwoState.medianCap.toString(),
+    selectiveRevealResults,
     maximumPermittedScore: maximumScore.toString(),
     maximumParticipantMedian: maximumSettlement.medianCap.toString(),
     maximumParticipantEffectiveTotal: maximumSettlement.effectiveTotal.toString(),

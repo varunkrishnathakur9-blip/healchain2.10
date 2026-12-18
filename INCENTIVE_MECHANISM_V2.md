@@ -83,6 +83,10 @@ The M6 accepted-set record relies on publisher approval checked by the backend a
 
 The 64-miner cap bounds insertion-sort median finalization (`O(n^2)`), accepted-set duplicate detection (`O(n^2)`), and payout loops (`O(n)`) in this prototype. These limits do not constitute a gas guarantee for all target chains.
 
+### Adversarial evaluation update (2026-12-18)
+
+The expanded local Hardhat regression passed 90 assertions and added actual selective-reveal settlement cases. In the tested one-inflator fixture, the attacker's 0.18 ETH payout stayed fixed across reported-score multipliers 1x through 100x. With two of five colluding inflated-score revealers, their combined reward was 40% of the miner pool; with three of five, they controlled the valid-reveal median and captured 99.33% of the miner pool. Selective-reveal cases conserved the 1 ETH pool; no valid reveals caused a full publisher refund. These are specific in-process Hardhat outcomes, not guarantees for arbitrary participation patterns or a defense against collusion. See `ADVERSARIAL_EVALUATION_REPORT.md` and `experimentation_and_result_Analysis/adversarial_evaluation/results/incentive_v2_contract_regression.json`.
+
 ## Reproduction
 
 From the repository root (Python 3.14 was used for these checks):
