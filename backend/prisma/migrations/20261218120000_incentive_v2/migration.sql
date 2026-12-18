@@ -1,0 +1,9 @@
+BEGIN;
+
+ALTER TABLE "Task"
+  ADD COLUMN IF NOT EXISTS "incentiveVersion" INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE "NifeV2Session"
+  ADD COLUMN IF NOT EXISTS "finalManifestApproval" TEXT;
+
+COMMIT;

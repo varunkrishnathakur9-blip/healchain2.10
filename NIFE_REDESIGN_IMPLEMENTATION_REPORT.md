@@ -234,7 +234,7 @@ The complete PowerShell-oriented setup, TP key lifecycle, CLI workflow, componen
 
 For Python import resolution, run aggregator commands from `aggregator` with `$env:PYTHONPATH='src'`. Shared v2 primitives import from repository root with lower precedence so they do not shadow component `crypto` packages. The v2 integration reproduction requires a loopback disposable PostgreSQL URL whose database name includes `test`; the harness rejects a non-loopback or non-test URL.
 
-V2 M1 provisioning is not a ready one-command workflow. The current UI does not choose v2 or perform publisher key enrollment. Operators must create a task with explicit `protocolVersion`, ensure the task's publisher public key matches TP enrollment, build the session descriptor from verified M2 state, provide wallet/P-256 proofs, and approve the final manifest. Do not use placeholder addresses/commitments in README examples.
+V2 M1 provisioning is not a ready one-command workflow. The task UI now permits explicit `protocolVersion` and `incentiveVersion` selection, but does not perform publisher key enrollment, descriptor construction, wallet/P-256 proofs, or final-manifest approval. Operators must assemble those values from verified M2 state. Do not use placeholder addresses/commitments in README examples.
 
 ## O. Manuscript synchronization requirements
 
@@ -251,7 +251,7 @@ The manuscript may describe the per-coordinate construction only as an implement
 
 1. Add publisher enrollment, protocol selection and session/manifest approval UX or a reviewed operator service workflow; current v2 setup is manual.
 2. Run a real small FL training smoke test with a supported TensorFlow environment and local synthetic dataset, then validate model dimension/order and full miner service submission.
-3. Integrate and test v2 downstream candidate generation, M5 feedback, M6 publication and M7 against local chain and actual backend state.
+3. Complete a single disposable end-to-end v2 run joining downstream candidate generation, M5 feedback, M6 publication and M7 settlement against actual backend state and local chain. Incentive v2 contract settlement now has separate local contract evidence; this does not establish that joined lifecycle.
 4. Review NIFE vs candidate-signature key coupling; define secure TP SQLite backup/restore/multi-instance controls and TLS/network operation.
 5. Review existing-database migration rollout separately; only fresh-install migration path was validated here. Prisma client regeneration hit Windows EPERM.
 6. Continue to treat the legacy dense test failure and known v1 privacy/correctness issues separately. Do not route v2 tasks through dense or legacy key fallback paths.
@@ -260,3 +260,23 @@ The manuscript may describe the per-coordinate construction only as an implement
 ## Q. Final readiness assessment
 
 **PARTIALLY IMPLEMENTED.** The v2 M2/M4 research prototype is implemented and integration-tested against actual local HTTP/database/crypto components with exact synthetic oracle agreement. The task does not qualify for `IMPLEMENTED AND INTEGRATION-TESTED` because the user-facing enrollment/task lifecycle, actual training, downstream candidate/M5/M6/M7 integration and fresh Prisma client generation were not fully verified. It also does not qualify as complete implementation of the entire requested workflow. Do not freeze it as a production protocol or present tests as a formal privacy proof.
+
+## R. Incentive v2 follow-on (2026-12-18)
+
+This follow-on adds an opt-in score-incentive version to the existing NIFE v2 branch. It does not replace the prior report's M2/M4 equations or establish new privacy properties. Starting HEAD for this follow-on was `762a27b728b485a63cf8f0324b6d71b083130320`; a pre-existing local `.env.development` change was preserved without reproducing its contents.
+
+`Task.incentiveVersion` defaults to 1; value 2 requires `nife_p256_coord_v2` and a maximum of 64 participants. The frontend now exposes explicit task protocol/incentive selection and chain-derived settlement display. Publisher enrollment, session construction and approval remain operator-mediated. The FL-client keeps the existing quantized-gradient L2 score and precision. Incentive v2 computes SHA-256 of canonical sparse ciphertext JSON as `payloadHash`, derives a typed Keccak-256 commitment after that digest exists, and asserts the transport envelope retains the same digest. The outer envelope digest remains separate. The Python, TypeScript and Solidity implementations agree on the deterministic vector documented in `INCENTIVE_MECHANISM_V2.md`.
+
+On-chain M6 v2 stores accepted miners, score commitments, payload hashes, round, session and approved final-manifest hash. `RewardDistribution` validates reveals against the accepted payload, computes a floor median of valid reveals after the reveal/dispute windows, caps each revealed score, and routes integer rounding residue to the aggregator. If no positive capped score remains, it returns the entire escrow to the publisher. The backend and frontend distribution paths finalize the v2 settlement before calling distribution. V1 tasks retain the legacy branch.
+
+Executed evidence for this follow-on:
+
+- Local in-process Hardhat actual-contract harness: **60 assertions passed** on the latest run. It includes five-miner score inflation, heterogeneous honest scores, one and two valid reveals, exclusion of unrevealed miners, all-zero refund, maximum permitted score, typed commitment substitutions, duplicate reveal/finalization rejection, invalid-reveal exclusion at finalization, accepted-set replacement rejection, and 64-participant settlement.
+- Python incentive commitment tests: **17 passed**. TypeScript vector/mutation script passed. The shared Solidity/Python/TypeScript vector was `0xdf87564e8880bb4957913bac9b999d99483c94530e73070a1e1043bd00d63c12` on the synthetic chain ID and test addresses.
+- NIFE v2 pytest suite after correcting the miner digest-source mismatch: **27 passed, 1 environment-gated skip**. FL validation suite: **12 passed**. Full aggregator suite: **68 passed**; the separately run legacy dense pipeline still fails with `ValueError: Invalid ciphertext format`.
+- Both Prisma schemas validate. The additive `20261218120000_incentive_v2` migration was applied to the named disposable local database; a repeat deployment had no pending migrations and schema diff was empty. Backend TypeScript no-emit passed.
+- Windows Prisma client generation still failed with `EPERM` replacing the query-engine DLL. Frontend TypeScript and focused lint checks still report pre-existing project diagnostics. Python 3.14 lacks TensorFlow/h5py; the actual three-miner HTTP/PostgreSQL/FL-training integration remained skipped. C: reported zero free bytes, so no package install, new local DB cluster, or full frontend build was attempted.
+
+The reproducible local contract measurements, including the 1x/2x/5x/10x/50x/100x reported-score scenarios and two-/three-colluder cases, are in `experimentation_and_result_Analysis/experimentation_results/incentive_v2_contract_regression.json`. The five-miner single-inflator payout stayed at `0.18 ETH` under capping for every tested factor, versus an analytically calculated uncapped reference rising to `0.865384615384615384 ETH` at 100x. Three of five colluders shifted the median and captured `99.33%` of the miner pool. This is evidence that the mechanism mitigates a lone score outlier under the fixture assumption, not general collusion resistance.
+
+The full M1-M7 v2 lifecycle is **not verified**. The actual backend/TP/three-FL-client/PostgreSQL integration requires an explicitly named test database and TensorFlow; neither was available. The candidate/M5/M6 backend path, publisher final-manifest approval transport, on-chain accepted-set binding and M7 contract behavior are not demonstrated together on one task. Contract-only M7 tests do not establish that end-to-end path. Score commitments bind values but do not prove they are true update norms; scaled or malicious updates can still affect the global model. Current classification remains **PARTIALLY IMPLEMENTED**.

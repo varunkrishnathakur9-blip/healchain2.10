@@ -367,8 +367,8 @@ npm test
 
 ## 12) Current Completion Status
 
-Based on the current integrated codebase and recent strictness patches:
-- Core protocol path M1-M7 is implemented across modules.
-- Local demo is runnable end-to-end with proper env wiring and service startup order.
+The supported legacy sparse workflow and an opt-in `nife_p256_coord_v2` research path are present, but a complete actual M1-M7 execution is not established. V2 publisher enrollment, session construction and final accepted-set approval still require operator steps. The full training/HTTP/PostgreSQL v2 integration was not run in the current environment. Do not interpret source presence or isolated passing tests as end-to-end completion.
 
-If you want, the next iteration can add a short "quickstart (15-minute demo)" section and a Docker Compose profile for one-command local startup.
+Incentive version 2 is separately opt-in for NIFE v2 tasks. It binds the on-chain score reveal to the accepted encrypted-update digest and caps reward scores by the median valid reveal. It does not prove that the committed score is the true norm, prevent malicious updates, or provide general collusion resistance. See [INCENTIVE_MECHANISM_V2.md](INCENTIVE_MECHANISM_V2.md) and [INCENTIVE_REDESIGN_IMPLEMENTATION_REPORT.md](INCENTIVE_REDESIGN_IMPLEMENTATION_REPORT.md) for exact behavior and test evidence.
+
+The legacy dense aggregation path remains unsupported; its existing pipeline test still fails with `Invalid ciphertext format`. The NIFE v2 path and incentive-v2 contract tests do not establish formal privacy, Byzantine robustness, or production readiness.

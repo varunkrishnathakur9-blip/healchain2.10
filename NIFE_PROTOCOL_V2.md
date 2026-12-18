@@ -2,9 +2,9 @@
 
 ## Status and activation
 
-`nife_p256_coord_v2` now has production source paths in the TP-client, FL-client, backend, and aggregator. A synthetic M2/M4 integration over local HTTP and disposable PostgreSQL passed. This is a research prototype, not a formal security result or a complete M1-M7 execution.
+`nife_p256_coord_v2` has source paths in the TP-client, FL-client, backend, aggregator, and task-creation UI. The UI exposes explicit protocol and incentive-version selectors, but publisher enrollment/session/manifest approval remain operator-mediated. Existing synthetic M2/M4 integration evidence and local incentive-v2 contract evidence are documented in `NIFE_REDESIGN_IMPLEMENTATION_REPORT.md` and `INCENTIVE_REDESIGN_IMPLEMENTATION_REPORT.md`. This remains a research prototype, not a formal security result or a complete M1-M7 execution.
 
-V2 is opt-in. `Task.protocolVersion` defaults to `nddfe_sparse_v1`; the current task creation UI has no v2 enrollment flow. Creating a task with the v2 identifier is insufficient by itself: a publisher key enrollment, signed session descriptor, task-local aggregator key bundle, and final-manifest approval are also required. Missing or invalid v2 metadata fails closed in v2 paths. Existing tasks remain legacy. Do not relabel old ciphertexts as v2.
+V2 is opt-in. `Task.protocolVersion` defaults to `nddfe_sparse_v1`; `Task.incentiveVersion` defaults to `1`. Task creation can explicitly select `nife_p256_coord_v2` and incentive version `2`. Creating such a task is insufficient by itself: publisher key enrollment, a signed session descriptor, task-local aggregator key bundle, and final-manifest approval are also required. Incentive version 2 is allowed only with NIFE v2 and has a 64-participant on-chain limit. Missing or invalid v2 metadata fails closed in v2 paths. Existing tasks and commitments remain legacy. Do not relabel old ciphertexts or commitments as v2.
 
 The source-level entry points are:
 
@@ -83,6 +83,14 @@ V2 endpoints under `/aggregator` are:
 
 The TP authority provides `/v2/enroll`, `/v2/sessions/authorize`, and `/v2/sessions/finalize`, all bearer-protected; `/health` is public. These use HTTP in the current implementation. They require TLS/private networking outside a loopback development environment.
 
+## Incentive and score commitment version 2
+
+The optional `incentiveVersion = 2` path preserves the existing L2 score calculation and encodes it with the existing `10^6` precision. The miner computes a score commitment only after the canonical sparse ciphertext payload digest is available. The commitment binds chain, RewardDistribution contract, task, round, session, miner, payload hash, encoded score, and nonce using typed Solidity `abi.encode` and Keccak-256. The exact byte-level definition and score bound are in `INCENTIVE_MECHANISM_V2.md`.
+
+The publisher approves the final accepted-set manifest. Backend verifies that approval and the accepted submissions before M6, then `BlockPublisher.publishBlockV2` stores the accepted participants, commitments, payload digests, round, session, and manifest hash. `RewardDistribution` verifies score reveals against those on-chain accepted digests, freezes the median of valid reveals after the reward/dispute windows close, caps each valid score at that median, and distributes by capped score. Unrevealed miners are excluded from the median and receive zero effective score. If the capped denominator is zero, the entire escrow pool is refunded to the publisher. Division residue goes to the aggregator when the denominator is positive.
+
+This does not prove that a reported score is the true norm of an encrypted update, does not prevent a valid encrypted malicious update from affecting the model, and is not general collusion resistance. The accepted set depends on publisher approval validated by backend and an authorized backend publisher on chain. Do not silently use v2 commitments for version 1 tasks or invoke v1 fallback for a v2 task.
+
 ## Verification and evidence boundary
 
 The current automated NIFE v2 suite uses actual shared primitives, FL-client `encrypt_v2_submission`, TP authority and Flask routes, backend Express routes with disposable PostgreSQL, Python EIP-191 signing, aggregator receiver/config/aggregation, and signed-BSGS recovery. It verifies raw oracle `[60, 260, 25, -30]`, and normalized output `[0.00001, 0.000043333333333333334, 0.000004166666666666667, 0.0]` with maximum absolute error `0.0`. One singleton-contributor coordinate is suppressed to zero. A separate test uses a disposable local Hardhat network to verify escrow-chain task binding.
@@ -92,7 +100,7 @@ The suite does not execute local model training, frontend enrollment, all M1-M7 
 ## Compatibility and limitations
 
 - `nddfe_sparse_v1` remains the default and existing production workflow. Its `baseMask`, legacy `skFE`, and `FE_FUNCTION_KEY` behavior are not v2.
-- No frontend task-protocol selection, enrollment UI, descriptor-proposal UI, or publisher approval UX is included. V2 task provisioning is an operator-mediated research workflow.
+- The frontend supports explicit task protocol and incentive-version selection plus display of v2 settlement state. Publisher enrollment, descriptor proposal, and final-manifest approval UX are still absent; v2 provisioning remains operator-mediated.
 - The TP local SQLite database is a single-authority durable replay store; backup, access control, availability, multi-instance coordination, and restore policy remain operator responsibilities.
 - The backend cannot enforce TLS, network isolation, or secret-manager storage by this code alone.
 - The selected aggregator's NIFE key remains coupled to its registered P-256 M5 signing identity for compatibility. A future key-rotation/key-role review should address this.

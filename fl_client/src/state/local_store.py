@@ -46,6 +46,7 @@ def save_reveal_record(
     nonce_hex: str,
     commit_hex: str,
     score_precision: int = 10**6,
+    metadata: dict | None = None,
 ) -> Path | None:
     """
     Persist a compact reveal artifact for M7b.
@@ -68,6 +69,12 @@ def save_reveal_record(
             "scorePrecision": int(score_precision),
             "createdAt": datetime.now(timezone.utc).isoformat(),
         }
+        if metadata:
+            allowed = {
+                "commitmentVersion", "round", "sessionID", "payloadHash",
+                "chainId", "verifyingContract",
+            }
+            artifact.update({key: value for key, value in metadata.items() if key in allowed})
 
         export_dir = get_reveal_exports_dir()
         export_dir.mkdir(parents=True, exist_ok=True)

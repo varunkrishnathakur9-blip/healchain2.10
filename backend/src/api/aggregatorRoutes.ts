@@ -78,6 +78,7 @@ router.post(
         sessionID: req.body?.sessionID,
         finalManifest: req.body?.finalManifest,
         aggregatorSignature: req.body?.aggregatorSignature,
+        publisherApproval: req.body?.publisherApproval,
         functionalKeyEnvelope: req.body?.functionalKeyEnvelope,
       });
       res.json({ status: result.status, sessionID: result.sessionID,

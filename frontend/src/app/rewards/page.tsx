@@ -74,6 +74,13 @@ function parseMinerReveal(value: unknown): { score: bigint; revealed: boolean } 
   return { score, revealed };
 }
 
+function formatScoreMicros(value: bigint | number | string | undefined): string {
+  if (value === undefined) return 'loading';
+  const score = BigInt(value);
+  const scale = BigInt(1_000_000);
+  return `${score / scale}.${(score % scale).toString().padStart(6, '0')}`;
+}
+
 export default function RewardsPage() {
   const { address, isConnected } = useAccount();
   const { tasks, refresh } = useTaskList();
@@ -447,7 +454,7 @@ function PublisherTaskCard({ task }: { task: any }) {
       .filter((addr: string) => /^0x[a-fA-F0-9]{40}$/.test(addr)) as `0x${string}`[];
 
     try {
-      await distributeRewards(task.taskID, minersForTx);
+      await distributeRewards(task.taskID, minersForTx, Number(task.incentiveVersion ?? 1));
       setDistributeSubmitted(true);
     } catch (err: any) {
       const rawMsg =
@@ -652,7 +659,7 @@ function MinerTaskCard({ task, address }: { task: any; address: string }) {
     address: chainConfig?.contracts.rewardDistribution as `0x${string}`,
     abi: REWARD_DISTRIBUTION_ABI,
     functionName: 'minerReveals',
-    args: [task.taskID, address],
+    args: [task.taskID, address as `0x${string}`],
     query: {
       enabled: !!chainConfig?.contracts.rewardDistribution && !!address,
       refetchInterval: 5000,
@@ -665,6 +672,33 @@ function MinerTaskCard({ task, address }: { task: any; address: string }) {
     functionName: 'publishedBlocks',
     args: [task.taskID],
     query: { enabled: !!chainConfig?.contracts.blockPublisher },
+  });
+  const { data: commitmentVersionOnChain } = useReadContract({
+    address: chainConfig?.contracts.blockPublisher as `0x${string}`,
+    abi: BLOCK_PUBLISHER_ABI,
+    functionName: 'taskCommitmentVersion',
+    args: [task.taskID],
+    query: { enabled: !!chainConfig?.contracts.blockPublisher, refetchInterval: 5000 },
+  });
+  const { data: incentiveSettlement } = useReadContract({
+    address: chainConfig?.contracts.rewardDistribution as `0x${string}`,
+    abi: REWARD_DISTRIBUTION_ABI,
+    functionName: 'incentiveSettlements',
+    args: [task.taskID],
+    query: {
+      enabled: Number(commitmentVersionOnChain) === 2 && !!chainConfig?.contracts.rewardDistribution,
+      refetchInterval: 5000,
+    },
+  });
+  const { data: myEffectiveScore } = useReadContract({
+    address: chainConfig?.contracts.rewardDistribution as `0x${string}`,
+    abi: REWARD_DISTRIBUTION_ABI,
+    functionName: 'effectiveRewardScore',
+    args: [task.taskID, address as `0x${string}`],
+    query: {
+      enabled: Number(commitmentVersionOnChain) === 2 && !!chainConfig?.contracts.rewardDistribution && !!address && Boolean(incentiveSettlement?.[0]),
+      refetchInterval: 5000,
+    },
   });
 
   const m7DistributedOnChain = rewardsDistributedOnChain === true;
@@ -764,9 +798,17 @@ function MinerTaskCard({ task, address }: { task: any; address: string }) {
   
   // Get revealed score from contract if available
   const myRevealedScore =
-    myScoreRevealed && myRevealState.score > 0n
-      ? (Number(myRevealState.score) / 1e6).toFixed(2)
+    myScoreRevealed
+      ? formatScoreMicros(myRevealState.score)
       : null;
+  const taskIncentiveVersion = Number(task.incentiveVersion ?? 1);
+  const chainIncentiveVersion = commitmentVersionOnChain === undefined ? null : Number(commitmentVersionOnChain);
+  const incentiveV2 = chainIncentiveVersion === 2;
+  const incentiveVersionMismatch = chainIncentiveVersion === null
+    ? taskIncentiveVersion === 2
+    : taskIncentiveVersion !== chainIncentiveVersion;
+  const settlementFinalized = Boolean(incentiveSettlement?.[0]);
+  const settlementMedian = incentiveSettlement?.[1] ?? BigInt(0);
   
   // Prefer explicit M7a revealed accuracy; fallback to block/task values for compatibility.
   const publisherAccuracy =
@@ -789,6 +831,24 @@ function MinerTaskCard({ task, address }: { task: any; address: string }) {
             {m7aDone ? (publisherAccuracy ? `✅ (Accuracy: ${publisherAccuracy})` : '✅ (Accuracy: N/A)') : '❌ Not yet'}
           </dd>
         </div>
+        {incentiveV2 && (
+          <>
+            <div>
+              <dt className="text-gray-600 dark:text-gray-400">Incentive settlement:</dt>
+              <dd className="text-gray-900 dark:text-white">
+                {m7DistributedOnChain ? 'Distributed' : settlementFinalized ? 'Finalized on-chain' : 'Awaiting reveal and dispute windows'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-gray-600 dark:text-gray-400">Median cap / effective reward score:</dt>
+              <dd className="text-gray-900 dark:text-white">
+                {settlementFinalized
+                  ? `${formatScoreMicros(settlementMedian)} / ${formatScoreMicros(myEffectiveScore as bigint | undefined)}`
+                  : 'Not finalized'}
+              </dd>
+            </div>
+          </>
+        )}
         <div>
           <dt className="text-gray-600 dark:text-gray-400">My Score Commit:</dt>
           <dd className="text-gray-900 dark:text-white font-mono text-xs break-all">
@@ -852,6 +912,7 @@ function MinerTaskCard({ task, address }: { task: any; address: string }) {
       )}
 
       {m7aDone && !m7DistributedOnChain && !myScoreRevealed && hasValidScoreCommit && (
+        !incentiveVersionMismatch && (
         <div className="space-y-2">
           <Button variant="primary" size="sm" onClick={() => setShowRevealForm(true)}>
             Reveal Score (M7b)
@@ -861,6 +922,7 @@ function MinerTaskCard({ task, address }: { task: any; address: string }) {
               <ScoreRevealForm
                 taskID={task.taskID}
                 scoreCommit={myRawScoreCommit}
+                commitmentVersion={incentiveV2 ? 2 : 1}
                 onSuccess={() => {
                   setShowRevealForm(false);
                 }}
@@ -868,6 +930,13 @@ function MinerTaskCard({ task, address }: { task: any; address: string }) {
             </div>
           )}
         </div>
+        )
+      )}
+
+      {m7aDone && !m7DistributedOnChain && incentiveVersionMismatch && (
+        <p className="text-xs text-red-600 dark:text-red-400">
+          Task incentive version does not match the published on-chain commitment version. Score reveal is disabled until the task metadata and deployed contracts are reconciled.
+        </p>
       )}
 
       {m7aDone && !m7DistributedOnChain && !myScoreRevealed && !hasValidScoreCommit && (

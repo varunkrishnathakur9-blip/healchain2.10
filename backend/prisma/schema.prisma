@@ -43,6 +43,7 @@ model Task {
   id                String     @id @default(cuid())
   taskID            String     @unique
   protocolVersion   String     @default("nddfe_sparse_v1")
+  incentiveVersion  Int        @default(1)
   publisher         String
   publisherPublicKey String?   @db.Text // Publisher EC public key used as tpPublicKey for NDD-FE
   commitHash        String
@@ -108,6 +109,7 @@ model NifeV2Session {
   status             String   @default("AUTHORIZED")
   finalManifestHash  String?
   finalManifest      Json?
+  finalManifestApproval String? @db.Text
   functionalKeyEnvelope String? @db.Text
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt

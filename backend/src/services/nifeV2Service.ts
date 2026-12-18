@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { Prisma, TaskStatus, GradientStatus } from "@prisma/client";
-import { verifyMessage } from "ethers";
+import { JsonRpcProvider, verifyMessage } from "ethers";
 import { prisma } from "../config/database.config.js";
+import { env } from "../config/env.js";
 import { normalizeWalletAddress } from "../middleware/auth.js";
 import { normalizeMinerPublicKey, normalizeMinerPublicKeyIdentity } from "../utils/publicKey.js";
 import {
@@ -43,6 +44,8 @@ export async function storeAuthorizedNifeV2Session(descriptor: unknown) {
   rejectLegacyFields(descriptor);
   const taskID = String(descriptor.taskID ?? "");
   const round = descriptor.round;
+  const incentiveVersion = descriptor.incentiveVersion ?? 1;
+  if (incentiveVersion !== 1 && incentiveVersion !== 2) throw new Error("Unsupported incentiveVersion");
   if (!taskID || !Number.isSafeInteger(round) || round < 1) throw new Error("Invalid v2 task or round");
   const descriptorBody = withoutDescriptorAuthFields(descriptor);
   const expectedHash = hashCanonical(descriptorBody);
@@ -65,6 +68,7 @@ export async function storeAuthorizedNifeV2Session(descriptor: unknown) {
     });
     if (!task) throw new Error("Task not found");
     if (task.protocolVersion !== V2) throw new Error("Task is not configured for NIFE v2");
+    if (task.incentiveVersion !== incentiveVersion) throw new Error("Descriptor incentiveVersion differs from the task configuration");
     if (task.status !== TaskStatus.OPEN || task.currentRound !== round) throw new Error("Task is not open for this v2 round");
     if (!task.aggregatorAddress || normalizeWalletAddress(task.aggregatorAddress) !== normalizeWalletAddress(descriptor.aggregatorAddress)) {
       throw new Error("Descriptor aggregator does not match the selected task aggregator");
@@ -89,6 +93,16 @@ export async function storeAuthorizedNifeV2Session(descriptor: unknown) {
     const supplied = descriptor.participants;
     if (!Array.isArray(supplied) || supplied.length !== expectedParticipants.length || supplied.length < task.minMiners) {
       throw new Error("Descriptor participant roster differs from the verified task roster");
+    }
+    if (incentiveVersion === 2) {
+      if (supplied.length > 64) throw new Error("incentiveVersion 2 supports at most 64 accepted participants");
+      if (!env.REWARD_CONTRACT_ADDRESS || normalizeWalletAddress(String(descriptor.commitmentContractAddress ?? "")) !== normalizeWalletAddress(env.REWARD_CONTRACT_ADDRESS)) {
+        throw new Error("incentive v2 commitmentContractAddress must match REWARD_CONTRACT_ADDRESS");
+      }
+      const chainId = descriptor.chainId;
+      if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error("incentive v2 descriptor chainId is invalid");
+      const network = await new JsonRpcProvider(env.RPC_URL).getNetwork();
+      if (network.chainId !== BigInt(chainId)) throw new Error("incentive v2 descriptor chainId differs from the backend chain");
     }
     const roster = supplied.map((participant: any) => ({
       address: normalizeWalletAddress(String(participant.address)),
@@ -178,6 +192,8 @@ export async function submitNifeV2Gradient(input: {
     const session = await tx.nifeV2Session.findFirst({ where: { taskID: input.taskID, round: input.round } });
     if (!session || session.status !== "AUTHORIZED" || session.sessionID !== input.sessionID || session.descriptorHash !== input.descriptorHash) throw new Error("No matching authorized NIFE v2 session exists");
     const descriptor = session.descriptor as any;
+    const incentiveVersion = descriptor.incentiveVersion ?? 1;
+    if (task.incentiveVersion !== incentiveVersion) throw new Error("Submission incentiveVersion differs from the task");
     if (Date.now() >= Number(descriptor.submissionDeadline) * 1000) throw new Error("NIFE v2 submission window is closed");
     const participant = (descriptor.participants as any[]).find((item) => normalizeWalletAddress(item.address) === address);
     if (!participant) throw new Error("Miner is not in the authorized NIFE v2 session roster");
@@ -194,6 +210,14 @@ export async function submitNifeV2Gradient(input: {
       weight: participant.weight, payloadHash: input.payloadHash,
       envelopeHash: input.envelopeHash, descriptorHash: input.descriptorHash,
     };
+    if (incentiveVersion === 2) {
+      if (!/^(?:0x)?[0-9a-fA-F]{64}$/.test(input.scoreCommit)) throw new Error("Incentive v2 score commitment must be bytes32 hex");
+      Object.assign(expected, {
+        incentiveVersion: 2,
+        commitmentChainId: descriptor.chainId,
+        commitmentContractAddress: String(descriptor.commitmentContractAddress).toLowerCase(),
+      });
+    }
     if (canonicalNifeV2Json(manifest) !== canonicalNifeV2Json(expected) ||
         !verifyNifeV2ManifestSignature(input.minerPublicKey, manifest, input.minerSignature)) {
       throw new Error("Miner NIFE v2 manifest signature or fields are invalid");
@@ -260,6 +284,7 @@ export async function getNifeV2Submissions(taskID: string, callerAddress: string
 export async function storeNifeV2Finalization(input: {
   taskID: string; callerAddress: string; sessionID: string;
   finalManifest: Record<string, any>; aggregatorSignature: string;
+  publisherApproval?: string;
   functionalKeyEnvelope: Record<string, any>;
 }) {
   return prisma.$transaction(async (tx) => {
@@ -268,6 +293,7 @@ export async function storeNifeV2Finalization(input: {
     const session = await tx.nifeV2Session.findFirst({ where: { taskID: input.taskID, round: task.currentRound } });
     if (!session || session.sessionID !== input.sessionID) throw new Error("NIFE v2 session is missing or stale");
     const descriptor = session.descriptor as any;
+    const incentiveVersion = descriptor.incentiveVersion ?? 1;
     const envelope = input.functionalKeyEnvelope;
     const aad = envelope?.associatedData;
     const finalManifestHash = hashCanonical(input.finalManifest);
@@ -277,6 +303,19 @@ export async function storeNifeV2Finalization(input: {
         manifest.descriptorHash !== session.descriptorHash ||
         normalizeWalletAddress(manifest.aggregatorAddress) !== normalizeWalletAddress(task.aggregatorAddress)) {
       throw new Error("Final manifest does not match the authorized task/session/aggregator");
+    }
+    if (task.incentiveVersion !== incentiveVersion) throw new Error("Finalization incentiveVersion differs from the task");
+    if (incentiveVersion === 2) {
+      const approvalMessage = {
+        domain: "HealChain NIFE v2 publisher final-manifest approval",
+        manifest: input.finalManifest,
+      };
+      if (!input.publisherApproval || !verifyNifeV2ManifestSignature(
+        String(descriptor.publisherP256PublicKey ?? ""), approvalMessage, input.publisherApproval,
+      )) throw new Error("Publisher did not approve this exact incentive v2 accepted set");
+      if (!Array.isArray(manifest.submissions) || manifest.submissions.length > 64) {
+        throw new Error("Incentive v2 accepted set exceeds the 64-participant contract limit");
+      }
     }
     const stored = await tx.nifeV2Submission.findMany({
       where: { taskID: input.taskID, round: task.currentRound, sessionID: input.sessionID },
@@ -309,11 +348,17 @@ export async function storeNifeV2Finalization(input: {
         !HEX_32.test(finalManifestHash)) throw new Error("Functional-key envelope is not bound to this task/session/manifest/recipient");
     const existing = session.finalManifestHash;
     if (existing && existing !== finalManifestHash) throw new Error("A different final manifest was already committed for this session");
-    if (existing === finalManifestHash && session.functionalKeyEnvelope) return session;
+    if (existing === finalManifestHash && session.functionalKeyEnvelope) {
+      if (incentiveVersion === 2 && session.finalManifestApproval !== input.publisherApproval) {
+        throw new Error("Publisher approval differs from the stored accepted-set approval");
+      }
+      return session;
+    }
     return tx.nifeV2Session.update({
       where: { id: session.id },
       data: {
         finalManifestHash, finalManifest: input.finalManifest as Prisma.InputJsonValue,
+        finalManifestApproval: input.publisherApproval ?? null,
         functionalKeyEnvelope: canonicalNifeV2Json(envelope), status: "KEYS_RELEASED",
       },
     });

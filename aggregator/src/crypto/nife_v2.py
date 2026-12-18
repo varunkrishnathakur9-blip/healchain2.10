@@ -44,6 +44,13 @@ def build_final_manifest(submissions: Sequence[Mapping[str, Any]], descriptor: M
         signature = item.get("minerSignature")
         if not isinstance(signed, dict) or not verify_manifest(item["minerPublicKey"], signed, str(signature or "")):
             raise ValueError("miner signed submission manifest is invalid")
+        if descriptor.get("incentiveVersion", 1) == 2:
+            if (signed.get("incentiveVersion") != 2 or
+                    signed.get("commitmentChainId") != descriptor.get("chainId") or
+                    str(signed.get("commitmentContractAddress", "")).lower() != str(descriptor.get("commitmentContractAddress", "")).lower() or
+                    signed.get("scoreCommit") != item.get("scoreCommit") or
+                    signed.get("payloadHash") != item.get("payloadHash")):
+                raise ValueError("incentive v2 score commitment is not bound to the authorized payload context")
         prepared.append(item)
     prepared.sort(key=lambda item: item["minerAddress"])
     addresses = [item["minerAddress"] for item in prepared]

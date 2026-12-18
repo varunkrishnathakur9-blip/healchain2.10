@@ -89,6 +89,38 @@ export const REWARD_DISTRIBUTION_ABI = [
     type: 'function',
   },
   {
+    inputs: [{ internalType: 'string', name: 'taskID', type: 'string' }],
+    name: 'finalizeRewardScores',
+    outputs: [],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
+    inputs: [{ internalType: 'string', name: 'taskID', type: 'string' }],
+    name: 'incentiveSettlements',
+    outputs: [
+      { internalType: 'bool', name: 'finalized', type: 'bool' },
+      { internalType: 'uint256', name: 'medianCap', type: 'uint256' },
+      { internalType: 'uint256', name: 'effectiveTotal', type: 'uint256' },
+      { internalType: 'uint256', name: 'rewardPool', type: 'uint256' },
+      { internalType: 'uint256', name: 'minerPool', type: 'uint256' },
+      { internalType: 'uint256', name: 'aggregatorReward', type: 'uint256' },
+      { internalType: 'uint256', name: 'revealCount', type: 'uint256' },
+    ],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [
+      { internalType: 'string', name: 'taskID', type: 'string' },
+      { internalType: 'address', name: 'miner', type: 'address' },
+    ],
+    name: 'effectiveRewardScore',
+    outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
     inputs: [
       { internalType: 'string', name: 'taskID', type: 'string' },
       { internalType: 'address[]', name: 'miners', type: 'address[]' },
@@ -162,6 +194,13 @@ export const REWARD_DISTRIBUTION_ABI = [
 
 // BlockPublisher ABI (M6: Block Publishing)
 export const BLOCK_PUBLISHER_ABI = [
+  {
+    inputs: [{ internalType: 'string', name: 'taskID', type: 'string' }],
+    name: 'taskCommitmentVersion',
+    outputs: [{ internalType: 'uint8', name: '', type: 'uint8' }],
+    stateMutability: 'view',
+    type: 'function',
+  },
   {
     inputs: [
       { internalType: 'string', name: 'taskID', type: 'string' },

@@ -28,6 +28,7 @@ from nife_protocol_v2.protocol import (  # noqa: E402
     PROTOCOL_VERSION, canonical_json, encrypt_sparse_update, encrypt_transport,
     normalize_address, parse_point, public_point, sha256_hex, verify_manifest,
 )
+from nife_protocol_v2.incentive import score_update_commitment  # noqa: E402
 
 
 def _reserve_counter(task_id: str, session_id: str, miner_address: str) -> int:
@@ -59,7 +60,8 @@ def _reserve_counter(task_id: str, session_id: str, miner_address: str) -> int:
 
 def encrypt_v2_submission(
     *, task: Mapping[str, Any], miner_address: str, miner_private_scalar: object,
-    quantized_values: Sequence[int], nonzero_indices: Sequence[int], score_commit: str,
+    quantized_values: Sequence[int], nonzero_indices: Sequence[int], score_commit: str | None = None,
+    score_uint: int | None = None, score_nonce: str | None = None,
     metrics: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     """Verify the signed session and create the actual opaque v2 submission DTO."""
@@ -96,8 +98,11 @@ def encrypt_v2_submission(
     weight = participant.get("weight")
     if isinstance(weight, bool) or not isinstance(weight, int) or weight <= 0:
         raise ValueError("authorized miner weight is invalid")
-    if not isinstance(score_commit, str) or not score_commit.strip():
-        raise ValueError("score commitment is required")
+    incentive_version = task.get("incentiveVersion", descriptor.get("incentiveVersion", 1))
+    if isinstance(incentive_version, bool) or incentive_version not in (1, 2):
+        raise ValueError("unsupported incentiveVersion")
+    if incentive_version != descriptor.get("incentiveVersion", 1):
+        raise ValueError("task incentive version differs from the authorized session")
     total_size = task.get("totalSize", descriptor.get("totalSize"))
     if total_size != descriptor.get("totalSize"):
         raise ValueError("task model dimension differs from the authorized session")
@@ -113,7 +118,40 @@ def encrypt_v2_submission(
         quantization_scale=int(descriptor["quantizationScale"]),
         metrics=measured,
     )
+    # encrypt_sparse_update returns the plaintext sparse ciphertext object; the
+    # transport envelope attaches this exact SHA-256 over its canonical JSON.
+    # Compute it here before creating the commitment, then assert the envelope
+    # reuses the same digest after encryption.
+    payload_hash = sha256_hex(canonical_json(payload))
+    if incentive_version == 2:
+        if score_commit is not None:
+            raise ValueError("incentive v2 commitment must be derived from the encrypted payload")
+        chain_id = descriptor.get("chainId")
+        verifying_contract = descriptor.get("commitmentContractAddress")
+        if isinstance(chain_id, bool) or not isinstance(chain_id, int) or chain_id <= 0:
+            raise ValueError("incentive v2 session chainId is invalid")
+        if score_uint is None or score_nonce is None:
+            raise ValueError("incentive v2 score and private nonce are required")
+        score_commit = score_update_commitment(
+            chain_id=chain_id,
+            verifying_contract=str(verifying_contract),
+            task_id=task_id,
+            round_no=round_no,
+            session_id=str(descriptor["sessionID"]),
+            miner_address=address,
+            payload_hash=payload_hash,
+            score_uint=score_uint,
+            nonce=score_nonce,
+        )
+    elif not isinstance(score_commit, str) or not score_commit.strip():
+        raise ValueError("score commitment is required")
+
+    # The existing AAD binds the canonical payload digest and session metadata;
+    # it intentionally does not include scoreCommit, so no circular dependency
+    # is introduced by deriving the v2 commitment after payload encryption.
     envelope = encrypt_transport(payload, str(descriptor["aggregatorTransportPublicKey"]), metrics=measured)
+    if envelope.get("payloadHash") != payload_hash:
+        raise ValueError("transport envelope payload digest differs from the score commitment digest")
     envelope_hash = sha256_hex(canonical_json(envelope))
     signed_manifest = {
         "protocolVersion": PROTOCOL_VERSION,
@@ -132,6 +170,12 @@ def encrypt_v2_submission(
         "envelopeHash": envelope_hash,
         "descriptorHash": descriptor_hash,
     }
+    if incentive_version == 2:
+        signed_manifest.update({
+            "incentiveVersion": 2,
+            "commitmentChainId": chain_id,
+            "commitmentContractAddress": str(verifying_contract).lower(),
+        })
     from nife_protocol_v2.protocol import sign_manifest
     signature = sign_manifest(scalar, signed_manifest)
     if metrics is not None:

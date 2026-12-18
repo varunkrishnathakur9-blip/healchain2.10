@@ -678,7 +678,8 @@ class HealChainAggregator:
         if not isinstance(envelope, dict):
             raise RuntimeError("TP authority response did not contain an encrypted functional-key envelope")
         if not self.backend_tx.store_nife_v2_finalization(
-            final_manifest=manifest, functional_key_envelope=envelope
+            final_manifest=manifest, functional_key_envelope=envelope,
+            publisher_approval=publisher_approval,
         ):
             raise RuntimeError("Backend rejected the authenticated NIFE v2 finalization relay")
 

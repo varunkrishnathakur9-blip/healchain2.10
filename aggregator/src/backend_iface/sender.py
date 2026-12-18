@@ -227,7 +227,8 @@ class BackendSender:
             logger.error(f"[BackendSender] Error publishing payload: {e}")
             return False
 
-    def store_nife_v2_finalization(self, *, final_manifest: Dict, functional_key_envelope: Dict) -> bool:
+    def store_nife_v2_finalization(self, *, final_manifest: Dict, functional_key_envelope: Dict,
+                                   publisher_approval: str | None = None) -> bool:
         """Relay the signed manifest and opaque TP envelope to the backend."""
         if final_manifest.get("taskID") != self.task_id:
             logger.error("[BackendSender] Refusing NIFE v2 finalization for a different task")
@@ -251,6 +252,7 @@ class BackendSender:
                     "sessionID": final_manifest.get("sessionID"),
                     "finalManifest": final_manifest,
                     "aggregatorSignature": manifest_signature,
+                    "publisherApproval": publisher_approval,
                     "functionalKeyEnvelope": functional_key_envelope,
                     **auth,
                 },

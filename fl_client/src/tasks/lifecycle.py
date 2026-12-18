@@ -233,12 +233,24 @@ def run_task(task, miner_addr, progress_callback=None, miner_private_key_overrid
 
     # Compute score on quantized gradients for consistency
     score = gradient_l2_norm(delta_p_quantized, scale)
-    commit, nonce = commit_score(score, task["taskID"], miner_addr)
+    is_nife_v2 = task.get("protocolVersion") == "nife_p256_coord_v2"
+    incentive_version = int(task.get("incentiveVersion", 1)) if is_nife_v2 else 1
+    if is_nife_v2 and incentive_version == 2:
+        # The v2 commitment needs the canonical encrypted-payload digest, which
+        # does not exist until encrypt_v2_submission has created the ciphertext.
+        import os
+        from utils.serialization import encode_score_uint
+        score_uint = encode_score_uint(score)
+        nonce = os.urandom(32).hex()
+        commit = None
+    else:
+        score_uint = None
+        commit, nonce = commit_score(score, task["taskID"], miner_addr)
     timings["gradient_compress_score_commit_sec"] = time.perf_counter() - stage_start
 
     # NIFE v2 is an explicit, fail-closed task protocol. It does not enter the
     # legacy baseMask/skFE path below.
-    if task.get("protocolVersion") == "nife_p256_coord_v2":
+    if is_nife_v2:
         import os
         import hashlib
         import torch
@@ -270,8 +282,11 @@ def run_task(task, miner_addr, progress_callback=None, miner_private_key_overrid
             quantized_values=[int(value) for value in values],
             nonzero_indices=[int(index) for index in indices],
             score_commit=commit,
+            score_uint=score_uint,
+            score_nonce=("0x" + nonce) if incentive_version == 2 else None,
             metrics=nife_v2_metrics,
         )
+        commit = v2_submission["scoreCommit"]
         timings["nife_v2_encrypt_and_transport_sec"] = time.perf_counter() - started
         envelope_bytes = canonical_json(v2_submission["envelope"])
         encrypted_hash = hashlib.sha256(envelope_bytes).hexdigest()
@@ -306,6 +321,14 @@ def run_task(task, miner_addr, progress_callback=None, miner_private_key_overrid
         save_reveal_record(
             task_id=task["taskID"], miner_address=miner_addr,
             score=score, nonce_hex=nonce, commit_hex=commit,
+            metadata={
+                "commitmentVersion": incentive_version,
+                "round": int(task["currentRound"]),
+                "sessionID": v2_submission["sessionID"],
+                "payloadHash": v2_submission["payloadHash"],
+                "chainId": v2_submission.get("commitmentChainId"),
+                "verifyingContract": v2_submission.get("commitmentContractAddress"),
+            } if incentive_version == 2 else None,
         )
         timings["training_pipeline_total_sec"] = time.perf_counter() - pipeline_start
         record_metric_event(

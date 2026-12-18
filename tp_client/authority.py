@@ -196,6 +196,16 @@ class PublisherAuthority:
             raise ValueError("pre-encryption session descriptor is incomplete")
         if descriptor["protocolVersion"] != PROTOCOL_VERSION:
             raise ValueError("session protocol version is not NIFE v2")
+        incentive_version = descriptor.get("incentiveVersion", 1)
+        if isinstance(incentive_version, bool) or incentive_version not in (1, 2):
+            raise ValueError("unsupported incentiveVersion")
+        if incentive_version == 2:
+            if (isinstance(descriptor.get("chainId"), bool) or
+                    not isinstance(descriptor.get("chainId"), int) or descriptor["chainId"] <= 0):
+                raise ValueError("incentive v2 session requires a positive chainId")
+            normalize_address(descriptor.get("commitmentContractAddress"))
+            if len(descriptor.get("participants", [])) > 64:
+                raise ValueError("incentive v2 sessions support at most 64 participants")
         task_id = str(descriptor["taskID"])
         _task_bytes(task_id)
         round_no = descriptor["round"]
@@ -241,6 +251,7 @@ class PublisherAuthority:
             "chainId": descriptor["chainId"],
             "escrowContractAddress": descriptor["escrowContractAddress"],
             "taskCommitHash": descriptor["taskCommitHash"],
+            **({"commitmentContractAddress": descriptor["commitmentContractAddress"]} if incentive_version == 2 else {}),
         })
         participants = descriptor["participants"]
         if not isinstance(participants, list) or len(participants) < threshold:
@@ -498,12 +509,23 @@ class PublisherAuthority:
                 raise ValueError("miner submission manifest signature is invalid")
             if not isinstance(sub.get("scoreCommit"), str) or not sub["scoreCommit"]:
                 raise ValueError("signed submission is missing scoreCommit")
+            if descriptor.get("incentiveVersion", 1) == 2:
+                commitment = sub["scoreCommit"].removeprefix("0x")
+                if (sub.get("incentiveVersion") != 2 or
+                        sub.get("commitmentChainId") != descriptor.get("chainId") or
+                        normalize_address(sub.get("commitmentContractAddress")) != normalize_address(descriptor.get("commitmentContractAddress")) or
+                        len(commitment) != 64 or any(char not in "0123456789abcdefABCDEF" for char in commitment)):
+                    raise ValueError("incentive v2 submission commitment context is malformed")
             if (not isinstance(sub.get("payloadHash"), str) or len(sub["payloadHash"]) != 64 or
                     any(ch not in "0123456789abcdef" for ch in sub["payloadHash"])):
                 raise ValueError("signed submission payloadHash is malformed")
             for field in ("protocolVersion", "taskID", "round", "sessionID", "minerAddress", "minerPublicKey", "ctr", "totalSize", "quantizationScale", "nonzeroIndices", "scoreCommit", "weight", "payloadHash", "envelopeHash", "descriptorHash"):
                 if signed.get(field) != sub.get(field if field != "weight" else "weight"):
                     raise ValueError(f"miner signed submission field mismatch: {field}")
+            if descriptor.get("incentiveVersion", 1) == 2:
+                for field in ("incentiveVersion", "commitmentChainId", "commitmentContractAddress"):
+                    if signed.get(field) != sub.get(field):
+                        raise ValueError(f"miner signed submission field mismatch: {field}")
             manifest_items.append({"minerAddress": address, "signedManifestHash": sha256_hex(canonical_json(signed)),
                                    "envelopeHash": envelope_hash, "weight": sub["weight"],
                                    "ctr": counter, "nonzeroIndices": indices})
@@ -580,6 +602,11 @@ class PublisherAuthority:
         code = rpc("eth_getCode", [contract, "latest"])
         if not isinstance(code, str) or code in {"0x", "0x0"}:
             raise ValueError("escrow contract has no code at the bound address")
+        commitment_contract = binding.get("commitmentContractAddress")
+        if commitment_contract:
+            incentive_code = rpc("eth_getCode", [normalize_address(commitment_contract), "latest"])
+            if not isinstance(incentive_code, str) or incentive_code in {"0x", "0x0"}:
+                raise ValueError("incentive commitment contract has no code at the bound address")
 
         args = {"to": contract, "data": cls._encode_string_call("taskPublisher(string)", task_id)}
         publisher_word = rpc("eth_call", [args, "latest"])

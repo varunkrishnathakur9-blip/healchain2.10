@@ -33,7 +33,8 @@ router.post(
         validationDataLink,
         minMiners,
         maxMiners,
-        protocolVersion
+        protocolVersion,
+        incentiveVersion
       } = req.body;
 
       // Validate commitHash and nonceTP are provided
@@ -71,7 +72,8 @@ router.post(
         validationDataLink, // Validation dataset link for strict runtime evaluation
         minMiners ? parseInt(minMiners.toString()) : undefined,  // Min miners (optional, defaults to 3)
         maxMiners ? parseInt(maxMiners.toString()) : undefined,  // Max miners (optional, defaults to 5)
-        protocolVersion ? String(protocolVersion) : "nddfe_sparse_v1"
+        protocolVersion ? String(protocolVersion) : "nddfe_sparse_v1",
+        incentiveVersion === undefined ? 1 : Number(incentiveVersion)
       );
 
       res.status(201).json(result);
