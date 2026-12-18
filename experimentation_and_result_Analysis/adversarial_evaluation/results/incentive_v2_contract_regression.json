@@ -1,0 +1,456 @@
+{
+  "status": "PASS",
+  "assertions": 90,
+  "chainId": "31337",
+  "vector": "0xdf87564e8880bb4957913bac9b999d99483c94530e73070a1e1043bd00d63c12",
+  "inflationMedian": "100",
+  "inflationEffectiveScores": [
+    "100",
+    "100",
+    "100",
+    "100",
+    "100"
+  ],
+  "heterogeneousEvenMedian": "25",
+  "heterogeneousFiveMedian": "60",
+  "heterogeneousFiveEffectiveScores": [
+    20,
+    40,
+    60,
+    60,
+    60
+  ],
+  "unrevealedScoreExcludedMedian": "10",
+  "twoEligibleMedian": "25",
+  "selectiveRevealResults": [
+    {
+      "label": "one_honest_withheld",
+      "acceptedCount": 5,
+      "validRevealCount": 4,
+      "validRevealIndices": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "withheldIndices": [
+        4
+      ],
+      "maliciousIndices": [],
+      "medianCap": "25",
+      "effectiveScores": [
+        "10",
+        "20",
+        "25",
+        "25",
+        "0"
+      ],
+      "effectiveTotal": "80",
+      "minerPayoutsWei": [
+        "112500000000000000",
+        "225000000000000000",
+        "281250000000000000",
+        "281250000000000000",
+        "0"
+      ],
+      "maliciousPayoutWei": "0",
+      "honestPayoutWei": "900000000000000000",
+      "aggregatorRewardWei": "100000000000000000",
+      "publisherRefundWei": "0",
+      "rewardPoolWei": "1000000000000000000",
+      "rewardPoolConserved": true
+    },
+    {
+      "label": "two_honest_withheld",
+      "acceptedCount": 5,
+      "validRevealCount": 3,
+      "validRevealIndices": [
+        0,
+        1,
+        2
+      ],
+      "withheldIndices": [
+        3,
+        4
+      ],
+      "maliciousIndices": [],
+      "medianCap": "20",
+      "effectiveScores": [
+        "10",
+        "20",
+        "20",
+        "0",
+        "0"
+      ],
+      "effectiveTotal": "50",
+      "minerPayoutsWei": [
+        "180000000000000000",
+        "360000000000000000",
+        "360000000000000000",
+        "0",
+        "0"
+      ],
+      "maliciousPayoutWei": "0",
+      "honestPayoutWei": "900000000000000000",
+      "aggregatorRewardWei": "100000000000000000",
+      "publisherRefundWei": "0",
+      "rewardPoolWei": "1000000000000000000",
+      "rewardPoolConserved": true
+    },
+    {
+      "label": "colluders_majority_valid",
+      "acceptedCount": 5,
+      "validRevealCount": 3,
+      "validRevealIndices": [
+        0,
+        3,
+        4
+      ],
+      "withheldIndices": [
+        1,
+        2
+      ],
+      "maliciousIndices": [
+        3,
+        4
+      ],
+      "medianCap": "10000",
+      "effectiveScores": [
+        "100",
+        "0",
+        "0",
+        "10000",
+        "10000"
+      ],
+      "effectiveTotal": "20100",
+      "minerPayoutsWei": [
+        "4477611940298507",
+        "0",
+        "0",
+        "447761194029850746",
+        "447761194029850746"
+      ],
+      "maliciousPayoutWei": "895522388059701492",
+      "honestPayoutWei": "4477611940298507",
+      "aggregatorRewardWei": "100000000000000001",
+      "publisherRefundWei": "0",
+      "rewardPoolWei": "1000000000000000000",
+      "rewardPoolConserved": true
+    },
+    {
+      "label": "single_valid_reveal",
+      "acceptedCount": 5,
+      "validRevealCount": 1,
+      "validRevealIndices": [
+        0
+      ],
+      "withheldIndices": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "maliciousIndices": [],
+      "medianCap": "30",
+      "effectiveScores": [
+        "30",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "effectiveTotal": "30",
+      "minerPayoutsWei": [
+        "900000000000000000",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "maliciousPayoutWei": "0",
+      "honestPayoutWei": "900000000000000000",
+      "aggregatorRewardWei": "100000000000000000",
+      "publisherRefundWei": "0",
+      "rewardPoolWei": "1000000000000000000",
+      "rewardPoolConserved": true
+    },
+    {
+      "label": "no_valid_reveals",
+      "acceptedCount": 5,
+      "validRevealCount": 0,
+      "validRevealIndices": [],
+      "withheldIndices": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "maliciousIndices": [],
+      "medianCap": "0",
+      "effectiveScores": [
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "effectiveTotal": "0",
+      "minerPayoutsWei": [
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "maliciousPayoutWei": "0",
+      "honestPayoutWei": "0",
+      "aggregatorRewardWei": "0",
+      "publisherRefundWei": "1000000000000000000",
+      "rewardPoolWei": "1000000000000000000",
+      "rewardPoolConserved": true
+    }
+  ],
+  "maximumPermittedScore": "340282366920938463463374607431768211455",
+  "maximumParticipantMedian": "32",
+  "maximumParticipantEffectiveTotal": "1552",
+  "zeroDenominatorRefundWei": "1000000000000000000",
+  "scoreInflationExperiments": [
+    {
+      "category": "single_reported_score_inflation",
+      "factor": 1,
+      "rawScores": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "100"
+      ],
+      "medianCap": "100",
+      "effectiveScores": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "100"
+      ],
+      "contractAttackerPayoutWei": "180000000000000000",
+      "uncappedAllocationReferenceWei": "180000000000000000",
+      "cappedGainVs1xWei": "0",
+      "gas": {
+        "acceptedSet": "699041",
+        "allRevealsTotal": "752646",
+        "finalization": "376288",
+        "distribution": "247006"
+      }
+    },
+    {
+      "category": "single_reported_score_inflation",
+      "factor": 2,
+      "rawScores": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "200"
+      ],
+      "medianCap": "100",
+      "effectiveScores": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "100"
+      ],
+      "contractAttackerPayoutWei": "180000000000000000",
+      "uncappedAllocationReferenceWei": "300000000000000000",
+      "cappedGainVs1xWei": "0",
+      "gas": {
+        "acceptedSet": "699029",
+        "allRevealsTotal": "752646",
+        "finalization": "376288",
+        "distribution": "247006"
+      }
+    },
+    {
+      "category": "single_reported_score_inflation",
+      "factor": 5,
+      "rawScores": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "500"
+      ],
+      "medianCap": "100",
+      "effectiveScores": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "100"
+      ],
+      "contractAttackerPayoutWei": "180000000000000000",
+      "uncappedAllocationReferenceWei": "500000000000000000",
+      "cappedGainVs1xWei": "0",
+      "gas": {
+        "acceptedSet": "699017",
+        "allRevealsTotal": "752658",
+        "finalization": "376288",
+        "distribution": "247006"
+      }
+    },
+    {
+      "category": "single_reported_score_inflation",
+      "factor": 10,
+      "rawScores": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "1000"
+      ],
+      "medianCap": "100",
+      "effectiveScores": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "100"
+      ],
+      "contractAttackerPayoutWei": "180000000000000000",
+      "uncappedAllocationReferenceWei": "642857142857142857",
+      "cappedGainVs1xWei": "0",
+      "gas": {
+        "acceptedSet": "699077",
+        "allRevealsTotal": "752742",
+        "finalization": "376300",
+        "distribution": "247018"
+      }
+    },
+    {
+      "category": "single_reported_score_inflation",
+      "factor": 50,
+      "rawScores": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "5000"
+      ],
+      "medianCap": "100",
+      "effectiveScores": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "100"
+      ],
+      "contractAttackerPayoutWei": "180000000000000000",
+      "uncappedAllocationReferenceWei": "833333333333333333",
+      "cappedGainVs1xWei": "0",
+      "gas": {
+        "acceptedSet": "699065",
+        "allRevealsTotal": "752742",
+        "finalization": "376300",
+        "distribution": "247018"
+      }
+    },
+    {
+      "category": "single_reported_score_inflation",
+      "factor": 100,
+      "rawScores": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "10000"
+      ],
+      "medianCap": "100",
+      "effectiveScores": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "100"
+      ],
+      "contractAttackerPayoutWei": "180000000000000000",
+      "uncappedAllocationReferenceWei": "865384615384615384",
+      "cappedGainVs1xWei": "0",
+      "gas": {
+        "acceptedSet": "699017",
+        "allRevealsTotal": "752502",
+        "finalization": "376252",
+        "distribution": "246970"
+      }
+    }
+  ],
+  "collusionExperiments": [
+    {
+      "category": "colluding_score_inflation",
+      "colluders": 2,
+      "rawScores": [
+        "100",
+        "100",
+        "100",
+        "10000",
+        "10000"
+      ],
+      "medianCap": "100",
+      "effectiveScores": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "100"
+      ],
+      "contractAttackerGroupPayoutWei": "360000000000000000",
+      "contractAttackerGroupShareOfMinerPoolBps": "4000",
+      "gas": {
+        "acceptedSet": "699005",
+        "allRevealsTotal": "752586",
+        "finalization": "376276",
+        "distribution": "246994"
+      }
+    },
+    {
+      "category": "colluding_score_inflation",
+      "colluders": 3,
+      "rawScores": [
+        "100",
+        "100",
+        "10000",
+        "10000",
+        "10000"
+      ],
+      "medianCap": "10000",
+      "effectiveScores": [
+        "100",
+        "100",
+        "10000",
+        "10000",
+        "10000"
+      ],
+      "contractAttackerGroupPayoutWei": "894039735099337746",
+      "contractAttackerGroupShareOfMinerPoolBps": "9933",
+      "gas": {
+        "acceptedSet": "699041",
+        "allRevealsTotal": "752646",
+        "finalization": "376206",
+        "distribution": "246994"
+      }
+    }
+  ],
+  "gas": {
+    "acceptedSet5": "699017",
+    "scoreReveal5Total": "752502",
+    "medianFinalize5": "376252",
+    "distribute5": "246970",
+    "acceptedSet64": "5634165",
+    "scoreReveal1": "144804",
+    "scoreReveal64Average": "435916",
+    "medianFinalize64": "2204218",
+    "distribute64": "1401641"
+  },
+  "escrowPoolConserved": true
+}

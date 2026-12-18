@@ -1,0 +1,116 @@
+{
+  "evaluation_date": "2026-12-18",
+  "starting_head": "a2a1ed943426f71ee8e824efb447386620fcc9f0",
+  "results": [
+    {
+      "command": "py -3.14 -m pytest tests\\nife_v2 -q -p no:cacheprovider --basetemp <pytest-nife>",
+      "working_directory": "repository root",
+      "exit_code": 0,
+      "passed": 27,
+      "failed": 0,
+      "skipped": 1,
+      "duration_seconds": 8.95,
+      "note": "Database-gated HTTP integration skipped; no disposable PostgreSQL URL was supplied."
+    },
+    {
+      "command": "py -3.14 -m pytest tests\\nife_v2\\test_incentive_commitment.py -q -p no:cacheprovider --basetemp <pytest-incentive>",
+      "working_directory": "repository root",
+      "exit_code": 0,
+      "passed": 17,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 0.24
+    },
+    {
+      "command": "py -3.14 -m pytest tests\\test_fl_client_validation.py -q -p no:cacheprovider --basetemp <pytest-fl>",
+      "working_directory": "repository root",
+      "exit_code": 0,
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 41.29
+    },
+    {
+      "command": "py -3.14 -m pytest -q -p no:cacheprovider --basetemp <pytest-aggregator>",
+      "working_directory": "aggregator",
+      "environment": {
+        "PYTHONPATH": "C:\\repos\\healchain\\aggregator\\src"
+      },
+      "exit_code": 1,
+      "passed": 74,
+      "failed": 1,
+      "skipped": 0,
+      "warnings": 4,
+      "duration_seconds": 85.14,
+      "failure": "scripts/test_crypto.py::test_ndd_fe_pipeline: ValueError: Invalid ciphertext format"
+    },
+    {
+      "command": "npx.cmd tsc --noEmit --pretty false",
+      "working_directory": "backend",
+      "exit_code": 0,
+      "passed": null,
+      "failed": 0
+    },
+    {
+      "command": "npx.cmd hardhat run scripts/incentive-v2-regression.ts",
+      "working_directory": "contracts",
+      "exit_code": 0,
+      "status": "PASS",
+      "assertions": 90,
+      "chain_id": 31337
+    },
+    {
+      "command": "run_chest_xray_smoke.py --samples-per-client 2 --seed 42",
+      "working_directory": "repository root",
+      "runtime": "isolated Python 3.11.9, TensorFlow 2.22.0, CPU",
+      "exit_code": 0,
+      "partition_runs": 4,
+      "client_training_batches": 16,
+      "held_out_test_subset": {
+        "sample_count": 32,
+        "class_counts": {
+          "NORMAL": 16,
+          "PNEUMONIA": 16
+        },
+        "baseline_accuracy": 0.5,
+        "baseline_predictions": "all NORMAL",
+        "B0_B1_B2_accuracy": 0.5,
+        "B0_B1_B2_predictions": "all PNEUMONIA",
+        "interpretation": "not valid model-performance evidence; JPEG preprocessing and intensity scale are unverified"
+      }
+    },
+    {
+      "command": "py -3.14 experimentation_and_result_Analysis\\adversarial_evaluation\\run_protocol_attacks.py",
+      "working_directory": "repository root",
+      "exit_code": 0,
+      "attack_cases": 9,
+      "exact_oracle_matches": 9
+    },
+    {
+      "command": "py -3.14 -m py_compile experimentation_and_result_Analysis\\adversarial_evaluation\\audit_chest_xray.py experimentation_and_result_Analysis\\adversarial_evaluation\\run_chest_xray_smoke.py experimentation_and_result_Analysis\\adversarial_evaluation\\run_protocol_attacks.py experimentation_and_result_Analysis\\adversarial_evaluation\\plot_results.py",
+      "working_directory": "repository root",
+      "exit_code": 0
+    },
+    {
+      "command": "plot_results.py",
+      "working_directory": "repository root",
+      "exit_code": 0,
+      "figure_stems": [
+        "e1_score_inflation_rewards",
+        "e5_collusion_reward_share",
+        "e6_selective_reveal_settlement",
+        "e12_suppression_iid_vs_noniid",
+        "e12_contributor_distribution"
+      ],
+      "formats": ["png", "pdf"]
+    }
+  ],
+  "not_run": [
+    "Disposable PostgreSQL-backed backend integration",
+    "Full backend unit/integration suite",
+    "Full M1-M7 lifecycle",
+    "Full-model NIFE encryption and BSGS over all 25,783,873 model coordinates",
+    "Global accuracy/loss under honest and adversarial aggregation",
+    "Frontend build and live-chain deployment"
+  ]
+}

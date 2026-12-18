@@ -1,0 +1,955 @@
+{
+  "status": "EXECUTED_BOUNDED_REAL_IMAGE_TRAINING_SMOKE",
+  "random_seed": 42,
+  "dataset_root_label": "user_supplied_chest_xray_dataset",
+  "training_samples_per_client": 2,
+  "held_out_test_and_val_used_for_training": false,
+  "held_out_evaluation_subset": {
+    "split": "test",
+    "sample_count": 32,
+    "class_counts": {
+      "NORMAL": 16,
+      "PNEUMONIA": 16
+    },
+    "selection_seed": 42,
+    "metrics_are_full_dataset": false
+  },
+  "runs": [
+    {
+      "partition": "train_iid_3_clients",
+      "seed": 42,
+      "selected_client_count": 3,
+      "sampling_per_client": 2,
+      "jpeg_adapter": "TensorFlow JPEG decode, grayscale-to-RGB, resize 224x224; no intensity normalization",
+      "checkpoint": "task_iid_5c_clean_0_initial.h5",
+      "model_input_shape": [
+        null,
+        224,
+        224,
+        3
+      ],
+      "model_parameter_count": 25783873,
+      "dgc_retained_fraction_config": 0.09999999999999998,
+      "quantization_scale": 1000000,
+      "min_contributors_for_v2_key_release": 2,
+      "client_results": [
+        {
+          "client_id": "client_01",
+          "client_seed": 43,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "NORMAL": 1,
+            "PNEUMONIA": 1
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 0.8292789999977686,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 23.201683044433594,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 2578387,
+          "dgc_nonzero_fraction": 0.09999998836482013,
+          "aggregation_weight": 1
+        },
+        {
+          "client_id": "client_02",
+          "client_seed": 44,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "PNEUMONIA": 2
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 1.5147259999648668,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 27.76384925842285,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 2578387,
+          "dgc_nonzero_fraction": 0.09999998836482013,
+          "aggregation_weight": 1
+        },
+        {
+          "client_id": "client_03",
+          "client_seed": 45,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "PNEUMONIA": 2
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 1.8190285000018775,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 28.97740936279297,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 2578387,
+          "dgc_nonzero_fraction": 0.09999998836482013,
+          "aggregation_weight": 1
+        }
+      ],
+      "coordinate_union": 5021510,
+      "singleton_coordinate_count": 2758345,
+      "contributor_count_histogram": {
+        "1": 2758345,
+        "2": 1812679,
+        "3": 450486
+      },
+      "suppression_ratio": 0.549305886078092,
+      "pairwise_jaccard": [
+        {
+          "client_a": "client_01",
+          "client_b": "client_02",
+          "intersection": 1143464,
+          "union": 4013310,
+          "jaccard": 0.2849179355693928
+        },
+        {
+          "client_a": "client_01",
+          "client_b": "client_03",
+          "intersection": 792549,
+          "union": 4364225,
+          "jaccard": 0.18160131523924639
+        },
+        {
+          "client_a": "client_02",
+          "client_b": "client_03",
+          "intersection": 1228124,
+          "union": 3928650,
+          "jaccard": 0.3126071296755883
+        }
+      ],
+      "plaintext_sparse_l2_norm": 63982373.00485354,
+      "eligible_sparse_l2_norm": 59539722.80196808,
+      "relative_suppression_distortion": 0.3661280836670163,
+      "relative_compression_distortion_vs_uncompressed": 0.02336626416806748,
+      "held_out_test_metrics_smoke_subset": {
+        "protocol": "fixed 32-image stratified subset of test split; 16 per class; descriptive only",
+        "baseline_initial_checkpoint": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "binary_crossentropy": 7.162712418707622,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              16,
+              0
+            ],
+            [
+              16,
+              0
+            ]
+          ]
+        },
+        "B0_uncompressed_plaintext_update": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "binary_crossentropy": 8.059047875742342,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              0,
+              16
+            ],
+            [
+              0,
+              16
+            ]
+          ]
+        },
+        "B1_DGC_plaintext_update": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "binary_crossentropy": 8.059047875742342,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              0,
+              16
+            ],
+            [
+              0,
+              16
+            ]
+          ]
+        },
+        "B2_DGC_with_threshold_two_suppression": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "binary_crossentropy": 8.059047875742342,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              0,
+              16
+            ],
+            [
+              0,
+              16
+            ]
+          ]
+        }
+      },
+      "partition_training_coordinate_analysis_and_test_eval_seconds": 38.00603270001011,
+      "cryptographic_recovery": "not_run_on_full_model_dimension; see protocol microtests",
+      "global_learning_metrics": "plaintext B0/B1/B2 checkpoint reconstruction evaluated on the fixed 32-image test subset; no NIFE ciphertext aggregate"
+    },
+    {
+      "partition": "train_iid_5_clients",
+      "seed": 42,
+      "selected_client_count": 5,
+      "sampling_per_client": 2,
+      "jpeg_adapter": "TensorFlow JPEG decode, grayscale-to-RGB, resize 224x224; no intensity normalization",
+      "checkpoint": "task_iid_5c_clean_0_initial.h5",
+      "model_input_shape": [
+        null,
+        224,
+        224,
+        3
+      ],
+      "model_parameter_count": 25783873,
+      "dgc_retained_fraction_config": 0.09999999999999998,
+      "quantization_scale": 1000000,
+      "min_contributors_for_v2_key_release": 2,
+      "client_results": [
+        {
+          "client_id": "client_01",
+          "client_seed": 43,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "NORMAL": 1,
+            "PNEUMONIA": 1
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 1.1227283999905922,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 15.938334465026855,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 2578387,
+          "dgc_nonzero_fraction": 0.09999998836482013,
+          "aggregation_weight": 1
+        },
+        {
+          "client_id": "client_02",
+          "client_seed": 44,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "NORMAL": 1,
+            "PNEUMONIA": 1
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 1.2411081999889575,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 0.0,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 0,
+          "dgc_nonzero_fraction": 0.0,
+          "aggregation_weight": 1
+        },
+        {
+          "client_id": "client_03",
+          "client_seed": 45,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "PNEUMONIA": 2
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 0.7814990999759175,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 28.650108337402344,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 2578387,
+          "dgc_nonzero_fraction": 0.09999998836482013,
+          "aggregation_weight": 1
+        },
+        {
+          "client_id": "client_04",
+          "client_seed": 46,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "NORMAL": 1,
+            "PNEUMONIA": 1
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 0.7038879999890924,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 0.005418536253273487,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 1765605,
+          "dgc_nonzero_fraction": 0.06847710582502481,
+          "aggregation_weight": 1
+        },
+        {
+          "client_id": "client_05",
+          "client_seed": 47,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "NORMAL": 1,
+            "PNEUMONIA": 1
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 0.7067600000300445,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 30.72074317932129,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 2578387,
+          "dgc_nonzero_fraction": 0.09999998836482013,
+          "aggregation_weight": 1
+        }
+      ],
+      "coordinate_union": 5322735,
+      "singleton_coordinate_count": 2490602,
+      "contributor_count_histogram": {
+        "1": 2490602,
+        "2": 1738362,
+        "3": 841644,
+        "4": 252127,
+        "5": 0
+      },
+      "suppression_ratio": 0.467917715234743,
+      "pairwise_jaccard": [
+        {
+          "client_a": "client_01",
+          "client_b": "client_02",
+          "intersection": 0,
+          "union": 2578387,
+          "jaccard": 0.0
+        },
+        {
+          "client_a": "client_01",
+          "client_b": "client_03",
+          "intersection": 928622,
+          "union": 4228152,
+          "jaccard": 0.21962833881090368
+        },
+        {
+          "client_a": "client_01",
+          "client_b": "client_04",
+          "intersection": 667629,
+          "union": 3676363,
+          "jaccard": 0.1816004023541745
+        },
+        {
+          "client_a": "client_01",
+          "client_b": "client_05",
+          "intersection": 1107784,
+          "union": 4048990,
+          "jaccard": 0.27359514348022596
+        },
+        {
+          "client_a": "client_02",
+          "client_b": "client_03",
+          "intersection": 0,
+          "union": 2578387,
+          "jaccard": 0.0
+        },
+        {
+          "client_a": "client_02",
+          "client_b": "client_04",
+          "intersection": 0,
+          "union": 1765605,
+          "jaccard": 0.0
+        },
+        {
+          "client_a": "client_02",
+          "client_b": "client_05",
+          "intersection": 0,
+          "union": 2578387,
+          "jaccard": 0.0
+        },
+        {
+          "client_a": "client_03",
+          "client_b": "client_04",
+          "intersection": 938308,
+          "union": 3405684,
+          "jaccard": 0.2755123493547845
+        },
+        {
+          "client_a": "client_03",
+          "client_b": "client_05",
+          "intersection": 1223801,
+          "union": 3932973,
+          "jaccard": 0.3111643532767705
+        },
+        {
+          "client_a": "client_04",
+          "client_b": "client_05",
+          "intersection": 909912,
+          "union": 3434080,
+          "jaccard": 0.2649652891021758
+        }
+      ],
+      "plaintext_sparse_l2_norm": 61098978.65478053,
+      "eligible_sparse_l2_norm": 58088764.8254052,
+      "relative_suppression_distortion": 0.31001343955720934,
+      "relative_compression_distortion_vs_uncompressed": 0.025705439533208165,
+      "held_out_test_metrics_smoke_subset": {
+        "protocol": "fixed 32-image stratified subset of test split; 16 per class; descriptive only",
+        "baseline_initial_checkpoint": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "binary_crossentropy": 7.162712418707622,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              16,
+              0
+            ],
+            [
+              16,
+              0
+            ]
+          ]
+        },
+        "B0_uncompressed_plaintext_update": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "binary_crossentropy": 8.059047875742342,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              0,
+              16
+            ],
+            [
+              0,
+              16
+            ]
+          ]
+        },
+        "B1_DGC_plaintext_update": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "binary_crossentropy": 8.059047875742342,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              0,
+              16
+            ],
+            [
+              0,
+              16
+            ]
+          ]
+        },
+        "B2_DGC_with_threshold_two_suppression": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "binary_crossentropy": 8.059047875742342,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              0,
+              16
+            ],
+            [
+              0,
+              16
+            ]
+          ]
+        }
+      },
+      "partition_training_coordinate_analysis_and_test_eval_seconds": 52.040548800025135,
+      "cryptographic_recovery": "not_run_on_full_model_dimension; see protocol microtests",
+      "global_learning_metrics": "plaintext B0/B1/B2 checkpoint reconstruction evaluated on the fixed 32-image test subset; no NIFE ciphertext aggregate"
+    },
+    {
+      "partition": "train_non_iid_3_clients",
+      "seed": 42,
+      "selected_client_count": 3,
+      "sampling_per_client": 2,
+      "jpeg_adapter": "TensorFlow JPEG decode, grayscale-to-RGB, resize 224x224; no intensity normalization",
+      "checkpoint": "task_iid_5c_clean_0_initial.h5",
+      "model_input_shape": [
+        null,
+        224,
+        224,
+        3
+      ],
+      "model_parameter_count": 25783873,
+      "dgc_retained_fraction_config": 0.09999999999999998,
+      "quantization_scale": 1000000,
+      "min_contributors_for_v2_key_release": 2,
+      "client_results": [
+        {
+          "client_id": "client_01",
+          "client_seed": 43,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "NORMAL": 2
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 1.0506655999924988,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 0.04465538635849953,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 2578387,
+          "dgc_nonzero_fraction": 0.09999998836482013,
+          "aggregation_weight": 1
+        },
+        {
+          "client_id": "client_02",
+          "client_seed": 44,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "PNEUMONIA": 2
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 1.1748565000016242,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 32.415557861328125,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 2578387,
+          "dgc_nonzero_fraction": 0.09999998836482013,
+          "aggregation_weight": 1
+        },
+        {
+          "client_id": "client_03",
+          "client_seed": 45,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "NORMAL": 2
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 0.6091196000343189,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 26.651212692260742,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 2483095,
+          "dgc_nonzero_fraction": 0.09630418983214818,
+          "aggregation_weight": 1
+        }
+      ],
+      "coordinate_union": 5433624,
+      "singleton_coordinate_count": 3515744,
+      "contributor_count_histogram": {
+        "1": 3515744,
+        "2": 1629515,
+        "3": 288365
+      },
+      "suppression_ratio": 0.6470348334739393,
+      "pairwise_jaccard": [
+        {
+          "client_a": "client_01",
+          "client_b": "client_02",
+          "intersection": 1098166,
+          "union": 4058608,
+          "jaccard": 0.2705770057123033
+        },
+        {
+          "client_a": "client_01",
+          "client_b": "client_03",
+          "intersection": 627710,
+          "union": 4433772,
+          "jaccard": 0.14157471335918942
+        },
+        {
+          "client_a": "client_02",
+          "client_b": "client_03",
+          "intersection": 768734,
+          "union": 4292748,
+          "jaccard": 0.17907736489540033
+        }
+      ],
+      "plaintext_sparse_l2_norm": 33781590.62011937,
+      "eligible_sparse_l2_norm": 23254484.698386524,
+      "relative_suppression_distortion": 0.7253526777378504,
+      "relative_compression_distortion_vs_uncompressed": 0.018307923580938704,
+      "held_out_test_metrics_smoke_subset": {
+        "protocol": "fixed 32-image stratified subset of test split; 16 per class; descriptive only",
+        "baseline_initial_checkpoint": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "binary_crossentropy": 7.162712418707622,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              16,
+              0
+            ],
+            [
+              16,
+              0
+            ]
+          ]
+        },
+        "B0_uncompressed_plaintext_update": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "binary_crossentropy": 8.059047875742342,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              0,
+              16
+            ],
+            [
+              0,
+              16
+            ]
+          ]
+        },
+        "B1_DGC_plaintext_update": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "binary_crossentropy": 8.059047875742342,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              0,
+              16
+            ],
+            [
+              0,
+              16
+            ]
+          ]
+        },
+        "B2_DGC_with_threshold_two_suppression": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "binary_crossentropy": 8.059047875742342,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              0,
+              16
+            ],
+            [
+              0,
+              16
+            ]
+          ]
+        }
+      },
+      "partition_training_coordinate_analysis_and_test_eval_seconds": 27.285870099964086,
+      "cryptographic_recovery": "not_run_on_full_model_dimension; see protocol microtests",
+      "global_learning_metrics": "plaintext B0/B1/B2 checkpoint reconstruction evaluated on the fixed 32-image test subset; no NIFE ciphertext aggregate"
+    },
+    {
+      "partition": "train_non_iid_5_clients",
+      "seed": 42,
+      "selected_client_count": 5,
+      "sampling_per_client": 2,
+      "jpeg_adapter": "TensorFlow JPEG decode, grayscale-to-RGB, resize 224x224; no intensity normalization",
+      "checkpoint": "task_iid_5c_clean_0_initial.h5",
+      "model_input_shape": [
+        null,
+        224,
+        224,
+        3
+      ],
+      "model_parameter_count": 25783873,
+      "dgc_retained_fraction_config": 0.09999999999999998,
+      "quantization_scale": 1000000,
+      "min_contributors_for_v2_key_release": 2,
+      "client_results": [
+        {
+          "client_id": "client_01",
+          "client_seed": 43,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "NORMAL": 2
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 1.1478748000226915,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 0.0,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 0,
+          "dgc_nonzero_fraction": 0.0,
+          "aggregation_weight": 1
+        },
+        {
+          "client_id": "client_02",
+          "client_seed": 44,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "PNEUMONIA": 2
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 0.6013007999863476,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 27.017728805541992,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 2578387,
+          "dgc_nonzero_fraction": 0.09999998836482013,
+          "aggregation_weight": 1
+        },
+        {
+          "client_id": "client_03",
+          "client_seed": 45,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "NORMAL": 1,
+            "PNEUMONIA": 1
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 0.6062447000294924,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 0.00015335477655753493,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 21901,
+          "dgc_nonzero_fraction": 0.0008494069141590947,
+          "aggregation_weight": 1
+        },
+        {
+          "client_id": "client_04",
+          "client_seed": 46,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "PNEUMONIA": 2
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 1.2708181000198238,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 26.835262298583984,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 2578387,
+          "dgc_nonzero_fraction": 0.09999998836482013,
+          "aggregation_weight": 1
+        },
+        {
+          "client_id": "client_05",
+          "client_seed": 47,
+          "training_examples": 2,
+          "sampled_class_counts": {
+            "NORMAL": 1,
+            "PNEUMONIA": 1
+          },
+          "local_epochs": 1,
+          "batch_size": 2,
+          "training_seconds": 0.7010272000334226,
+          "quantization_scale": 1000000,
+          "quantized_l2_score": 27.015377044677734,
+          "total_parameters": 25783873,
+          "dgc_nonzero_quantized_coordinates": 2578387,
+          "dgc_nonzero_fraction": 0.09999998836482013,
+          "aggregation_weight": 1
+        }
+      ],
+      "coordinate_union": 5162379,
+      "singleton_coordinate_count": 2989103,
+      "contributor_count_histogram": {
+        "1": 2989103,
+        "2": 1755608,
+        "3": 413929,
+        "4": 3739,
+        "5": 0
+      },
+      "suppression_ratio": 0.5790165735603682,
+      "pairwise_jaccard": [
+        {
+          "client_a": "client_01",
+          "client_b": "client_02",
+          "intersection": 0,
+          "union": 2578387,
+          "jaccard": 0.0
+        },
+        {
+          "client_a": "client_01",
+          "client_b": "client_03",
+          "intersection": 0,
+          "union": 21901,
+          "jaccard": 0.0
+        },
+        {
+          "client_a": "client_01",
+          "client_b": "client_04",
+          "intersection": 0,
+          "union": 2578387,
+          "jaccard": 0.0
+        },
+        {
+          "client_a": "client_01",
+          "client_b": "client_05",
+          "intersection": 0,
+          "union": 2578387,
+          "jaccard": 0.0
+        },
+        {
+          "client_a": "client_02",
+          "client_b": "client_03",
+          "intersection": 8107,
+          "union": 2592181,
+          "jaccard": 0.003127482224428001
+        },
+        {
+          "client_a": "client_02",
+          "client_b": "client_04",
+          "intersection": 995621,
+          "union": 4161153,
+          "jaccard": 0.23926565545655254
+        },
+        {
+          "client_a": "client_02",
+          "client_b": "client_05",
+          "intersection": 1026489,
+          "union": 4130285,
+          "jaccard": 0.2485274018620991
+        },
+        {
+          "client_a": "client_03",
+          "client_b": "client_04",
+          "intersection": 10258,
+          "union": 2590030,
+          "jaccard": 0.003960571885267738
+        },
+        {
+          "client_a": "client_03",
+          "client_b": "client_05",
+          "intersection": 11891,
+          "union": 2588397,
+          "jaccard": 0.004593962981721892
+        },
+        {
+          "client_a": "client_04",
+          "client_b": "client_05",
+          "intersection": 967463,
+          "union": 4189311,
+          "jaccard": 0.23093606562033708
+        }
+      ],
+      "plaintext_sparse_l2_norm": 63420081.026566125,
+      "eligible_sparse_l2_norm": 57995274.920986384,
+      "relative_suppression_distortion": 0.40467104065538284,
+      "relative_compression_distortion_vs_uncompressed": 0.02111525968931824,
+      "held_out_test_metrics_smoke_subset": {
+        "protocol": "fixed 32-image stratified subset of test split; 16 per class; descriptive only",
+        "baseline_initial_checkpoint": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "binary_crossentropy": 7.162712418707622,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              16,
+              0
+            ],
+            [
+              16,
+              0
+            ]
+          ]
+        },
+        "B0_uncompressed_plaintext_update": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "binary_crossentropy": 8.059047875742342,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              0,
+              16
+            ],
+            [
+              0,
+              16
+            ]
+          ]
+        },
+        "B1_DGC_plaintext_update": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "binary_crossentropy": 8.059047875742342,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              0,
+              16
+            ],
+            [
+              0,
+              16
+            ]
+          ]
+        },
+        "B2_DGC_with_threshold_two_suppression": {
+          "sample_count": 32,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.5,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "binary_crossentropy": 8.059047875742342,
+          "confusion_matrix_tn_fp_fn_tp": [
+            [
+              0,
+              16
+            ],
+            [
+              0,
+              16
+            ]
+          ]
+        }
+      },
+      "partition_training_coordinate_analysis_and_test_eval_seconds": 35.33910909999395,
+      "cryptographic_recovery": "not_run_on_full_model_dimension; see protocol microtests",
+      "global_learning_metrics": "plaintext B0/B1/B2 checkpoint reconstruction evaluated on the fixed 32-image test subset; no NIFE ciphertext aggregate"
+    }
+  ],
+  "limitations": [
+    "One two-image local epoch per client is a smoke test, not representative local training or convergence evidence.",
+    "The experimental JPEG adapter does not match the production .npy local-data input contract exactly.",
+    "B0/B1/B2 are independent plaintext reconstructions; NIFE encryption/recovery was not run over the full approximately 25.8 million-coordinate model.",
+    "Accuracy, balanced accuracy, precision, recall, F1 and loss use only a fixed 32-image stratified test subset and are descriptive smoke metrics, not ChestXRay performance evidence.",
+    "No backend persistence, M5, M6, or reward settlement was run by this script."
+  ]
+}

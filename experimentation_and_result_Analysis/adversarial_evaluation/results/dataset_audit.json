@@ -1,0 +1,279 @@
+{
+  "dataset_root": "C:\\Users\\Lenovo\\Documents\\Sem7_Proj_IEEE_papers\\ESB_FL\\Healchain_Dataset\\chest_xray",
+  "missing_expected_partitions": [],
+  "note": "Path-level membership only; this does not detect byte-identical images renamed across splits.",
+  "partitions": {
+    "train_iid_3_clients": {
+      "clients": [
+        {
+          "class_counts": {
+            "NORMAL": 447,
+            "PNEUMONIA": 1292
+          },
+          "client": "client_01",
+          "total": 1739
+        },
+        {
+          "class_counts": {
+            "NORMAL": 447,
+            "PNEUMONIA": 1292
+          },
+          "client": "client_02",
+          "total": 1739
+        },
+        {
+          "class_counts": {
+            "NORMAL": 447,
+            "PNEUMONIA": 1291
+          },
+          "client": "client_03",
+          "total": 1738
+        }
+      ],
+      "duplicate_class_paths_within_partition": 0,
+      "num_clients": 3,
+      "partition_file_count": 5216,
+      "seed": 42,
+      "source_train_missing": 0,
+      "source_train_path_overlap": 5216,
+      "split_type": "stratified_iid",
+      "strategy": "Per-class shuffle followed by round-robin allocation to clients.",
+      "total_samples": 5216,
+      "unexpected_paths": 0,
+      "unique_class_path_count": 5216
+    },
+    "train_iid_5_clients": {
+      "clients": [
+        {
+          "class_counts": {
+            "NORMAL": 269,
+            "PNEUMONIA": 775
+          },
+          "client": "client_01",
+          "total": 1044
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_02",
+          "total": 1043
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_03",
+          "total": 1043
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_04",
+          "total": 1043
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_05",
+          "total": 1043
+        }
+      ],
+      "duplicate_class_paths_within_partition": 0,
+      "num_clients": 5,
+      "partition_file_count": 5216,
+      "seed": 42,
+      "source_train_missing": 0,
+      "source_train_path_overlap": 5216,
+      "split_type": "stratified_iid",
+      "strategy": "Per-class shuffle followed by round-robin allocation to clients.",
+      "total_samples": 5216,
+      "unexpected_paths": 0,
+      "unique_class_path_count": 5216
+    },
+    "train_iid_5_clients_2": {
+      "clients": [
+        {
+          "class_counts": {
+            "NORMAL": 269,
+            "PNEUMONIA": 775
+          },
+          "client": "client_01",
+          "total": 1044
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_02",
+          "total": 1043
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_03",
+          "total": 1043
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_04",
+          "total": 1043
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 775
+          },
+          "client": "client_05",
+          "total": 1043
+        }
+      ],
+      "duplicate_class_paths_within_partition": 0,
+      "num_clients": 5,
+      "partition_file_count": 5216,
+      "seed": 42,
+      "source_train_missing": 0,
+      "source_train_path_overlap": 5216,
+      "split_type": "stratified_iid",
+      "strategy": "Per-class shuffle followed by round-robin allocation to clients.",
+      "total_samples": 5216,
+      "unexpected_paths": 0,
+      "unique_class_path_count": 5216
+    },
+    "train_non_iid_3_clients": {
+      "clients": [
+        {
+          "class_counts": {
+            "NORMAL": 537,
+            "PNEUMONIA": 388
+          },
+          "client": "client_01",
+          "total": 925
+        },
+        {
+          "class_counts": {
+            "NORMAL": 268,
+            "PNEUMONIA": 3100
+          },
+          "client": "client_02",
+          "total": 3368
+        },
+        {
+          "class_counts": {
+            "NORMAL": 536,
+            "PNEUMONIA": 387
+          },
+          "client": "client_03",
+          "total": 923
+        }
+      ],
+      "duplicate_class_paths_within_partition": 0,
+      "num_clients": 3,
+      "partition_file_count": 5216,
+      "seed": 42,
+      "source_train_missing": 0,
+      "source_train_path_overlap": 5216,
+      "split_type": "label_skew_non_iid",
+      "strategy": "Label-skew split with dominant_fraction=0.8. Most samples of each class are assigned to class-primary clients; the remainder is spread to other clients.",
+      "total_samples": 5216,
+      "unexpected_paths": 0,
+      "unique_class_path_count": 5216
+    },
+    "train_non_iid_5_clients": {
+      "clients": [
+        {
+          "class_counts": {
+            "NORMAL": 358,
+            "PNEUMONIA": 259
+          },
+          "client": "client_01",
+          "total": 617
+        },
+        {
+          "class_counts": {
+            "NORMAL": 134,
+            "PNEUMONIA": 1550
+          },
+          "client": "client_02",
+          "total": 1684
+        },
+        {
+          "class_counts": {
+            "NORMAL": 358,
+            "PNEUMONIA": 258
+          },
+          "client": "client_03",
+          "total": 616
+        },
+        {
+          "class_counts": {
+            "NORMAL": 134,
+            "PNEUMONIA": 1550
+          },
+          "client": "client_04",
+          "total": 1684
+        },
+        {
+          "class_counts": {
+            "NORMAL": 357,
+            "PNEUMONIA": 258
+          },
+          "client": "client_05",
+          "total": 615
+        }
+      ],
+      "duplicate_class_paths_within_partition": 0,
+      "num_clients": 5,
+      "partition_file_count": 5216,
+      "seed": 42,
+      "source_train_missing": 0,
+      "source_train_path_overlap": 5216,
+      "split_type": "label_skew_non_iid",
+      "strategy": "Label-skew split with dominant_fraction=0.8. Most samples of each class are assigned to class-primary clients; the remainder is spread to other clients.",
+      "total_samples": 5216,
+      "unexpected_paths": 0,
+      "unique_class_path_count": 5216
+    }
+  },
+  "path_overlap": {
+    "test_val": 0,
+    "train_test": 0,
+    "train_val": 0
+  },
+  "schema": "healchain-chestxray-partition-audit-v1",
+  "source_splits": {
+    "test": {
+      "class_counts": {
+        "NORMAL": 234,
+        "PNEUMONIA": 390
+      },
+      "count": 624
+    },
+    "train": {
+      "class_counts": {
+        "NORMAL": 1341,
+        "PNEUMONIA": 3875
+      },
+      "count": 5216
+    },
+    "val": {
+      "class_counts": {
+        "NORMAL": 8,
+        "PNEUMONIA": 8
+      },
+      "count": 16
+    }
+  }
+}
